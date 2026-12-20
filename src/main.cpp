@@ -1,7 +1,9 @@
-﻿#include <iostream>
+#include "application.h"
 
-int main()
+#include <SDL3/SDL_main.h>
+
+int main(int, char**)
 {
-	std::cout << "Hello CMake." << std::endl;
-	return 0;
+    viametric::Application application;
+    return application.Run();
 }

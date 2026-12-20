@@ -19,7 +19,13 @@ endif()
 
 include(cmake/Dependencies.cmake)
 
-add_executable(viametric src/main.cpp src/localization.cpp)
+add_executable(viametric WIN32
+    src/main.cpp
+    src/application.cpp
+    src/localization.cpp
+    src/presenter/main_presenter.cpp
+    src/view/main_window.cpp
+)
 target_compile_features(viametric PRIVATE cxx_std_20)
 target_include_directories(viametric PRIVATE include)
 
