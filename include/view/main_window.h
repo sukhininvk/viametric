@@ -14,7 +14,8 @@ public:
         Exit
     };
 
-    MainWindow(float displayScale, const Localization& strings);
+    explicit MainWindow(const Localization& strings) : strings_(strings) {}
+    static void ApplyStyle(float displayScale);
     Action Draw(RemovableDrives& drives);
 
 private:

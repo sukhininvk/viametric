@@ -38,7 +38,7 @@ void DrawDriveSelector(RemovableDrives& drives, const Localization& strings)
 }
 } // namespace
 
-MainWindow::MainWindow(float displayScale, const Localization& strings) : strings_(strings)
+void MainWindow::ApplyStyle(float displayScale)
 {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();

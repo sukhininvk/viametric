@@ -4,6 +4,6 @@
 
 int main(int, char**)
 {
-    viametric::Application application;
-    return application.Run();
+    viametric::Application app;
+    return app.Run();
 }
