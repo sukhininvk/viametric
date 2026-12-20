@@ -104,10 +104,11 @@ int Application::Run()
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        presenter.Present();
+        const ImGuiIO& io = ImGui::GetIO();
+        presenter.Present(io.DeltaTime, io.Framerate);
         ImGui::Render();
 
-        const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+        const ImVec2 scale = io.DisplayFramebufferScale;
         SDL_SetRenderScale(renderer_, scale.x, scale.y);
         SDL_SetRenderDrawColor(renderer_, 17, 23, 31, 255);
         SDL_RenderClear(renderer_);

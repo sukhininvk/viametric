@@ -1,8 +1,12 @@
 #include "view/main_window.h"
 #include "localization.h"
+#include "model/frame_timing.h"
 
 #include <imgui.h>
 #include <implot.h>
+
+#include <cfloat>
+#include <cstdio>
 
 namespace viametric
 {
@@ -30,6 +34,35 @@ void DrawWorkspace(const Localization& strings)
     ImGui::PopFont();
     centeredText(strings.Get("workspace.no_recording"), center.y + 1.8f * unit, IM_COL32(145, 159, 175, 255));
 }
+
+int FormatMilliseconds(double value, char* buffer, int size, void* data)
+{
+    const char* unit = *static_cast<const char**>(data);
+    return std::snprintf(buffer, size, "%.1f %s", value, unit);
+}
+
+void DrawFrameTiming(const FrameTiming& timing, bool& visible, const Localization& strings)
+{
+    const float unit = ImGui::GetFontSize();
+    ImGui::SetNextWindowSize({24 * unit, 16 * unit}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints({19 * unit, 15 * unit}, {FLT_MAX, FLT_MAX});
+    if (ImGui::Begin(strings.Get("timing.title"), &visible))
+    {
+        const char* ms = strings.Get("unit.ms");
+        ImGui::Text("%.1f %s   %.2f %s", timing.framesPerSecond, strings.Get("unit.fps"),
+                    timing.milliseconds.back(), ms);
+        if (ImPlot::BeginPlot("##timing", {-1, -1}, ImPlotFlags_CanvasOnly | ImPlotFlags_NoInputs))
+        {
+            ImPlot::SetupAxes(nullptr, nullptr, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_AutoFit);
+            ImPlot::SetupAxisFormat(ImAxis_Y1, FormatMilliseconds, &ms);
+            ImPlot::PlotLine(strings.Get("timing.frame_time"), timing.milliseconds.data(),
+                             static_cast<int>(timing.milliseconds.size()),
+                             1.0, 0.0, {ImPlotProp_LineColor, accent});
+            ImPlot::EndPlot();
+        }
+    }
+    ImGui::End();
+}
 } // namespace
 
 MainWindow::MainWindow(float displayScale, const Localization& strings) : strings_(strings)
@@ -48,7 +81,7 @@ MainWindow::MainWindow(float displayScale, const Localization& strings) : string
     }
 }
 
-MainWindow::Action MainWindow::Draw()
+MainWindow::Action MainWindow::Draw(const FrameTiming& timing, bool showTiming)
 {
     Action action = Action::None;
     if (ImGui::BeginMainMenuBar())
@@ -59,10 +92,22 @@ MainWindow::Action MainWindow::Draw()
                 action = Action::Exit;
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu(strings_.Get("menu.view")))
+        {
+            if (ImGui::MenuItem(strings_.Get("timing.title"), nullptr, showTiming))
+                action = Action::ToggleFrameTiming;
+            ImGui::EndMenu();
+        }
         ImGui::EndMainMenuBar();
     }
 
     DrawWorkspace(strings_);
+    if (showTiming)
+    {
+        DrawFrameTiming(timing, showTiming, strings_);
+        if (!showTiming)
+            action = Action::ToggleFrameTiming;
+    }
     return action;
 }
 } // namespace viametric

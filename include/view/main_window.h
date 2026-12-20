@@ -3,6 +3,7 @@
 namespace viametric
 {
 class Localization;
+struct FrameTiming;
 
 class MainWindow
 {
@@ -10,11 +11,12 @@ public:
     enum class Action
     {
         None,
-        Exit
+        Exit,
+        ToggleFrameTiming
     };
 
     MainWindow(float displayScale, const Localization& strings);
-    Action Draw();
+    Action Draw(const FrameTiming& timing, bool showTiming);
 
 private:
     const Localization& strings_;
