@@ -9,12 +9,31 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 #include <string>
 
 namespace viametric
 {
 namespace
 {
+SDL_Rect DialogBounds(SDL_Window* parent, float scale)
+{
+    SDL_Rect bounds{};
+    SDL_GetWindowPosition(parent, &bounds.x, &bounds.y);
+    SDL_GetWindowSize(parent, &bounds.w, &bounds.h);
+    SDL_Rect work{};
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(parent), &work) || work.w <= 0 || work.h <= 0)
+        work = bounds;
+
+    // Leave space for the native title bar, including on high-DPI laptop displays.
+    const int margin = std::min({static_cast<int>(40 * scale), work.w / 4, work.h / 4});
+    const int width = std::min(static_cast<int>(672 * scale), work.w - margin);
+    const int height = std::min(static_cast<int>(500 * scale), work.h - 2 * margin);
+    const int x = std::clamp(bounds.x + (bounds.w - width) / 2, work.x, work.x + work.w - width);
+    const int y = std::clamp(bounds.y + (bounds.h - height) / 2, work.y + margin, work.y + work.h - height);
+    return {x, y, width, height};
+}
+
 // Each native window owns its renderer, font textures and ImGui input state.
 struct FrameRenderer
 {
@@ -28,6 +47,7 @@ struct FrameRenderer
     ImGuiContext* context = nullptr;
     bool platformReady = false;
     bool rendererReady = false;
+    bool modal = false;
     bool vsync = false;
     bool drawing = false;
 
@@ -48,14 +68,24 @@ struct FrameRenderer
             SDL_DestroyWindow(window);
     }
 
-    bool Create(const Localization& strings)
+    bool Create(const Localization& strings, SDL_Window* parent = nullptr)
     {
-        const SDL_Rect bounds{0, 0, 1080, 640};
-        const auto flags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
-        const char* title = strings.Get("app.title");
+        modal = parent != nullptr;
+        const auto display = parent ? SDL_GetDisplayForWindow(parent) : SDL_GetPrimaryDisplay();
+        const float scale = std::max(1.0f, SDL_GetDisplayContentScale(display));
+        const SDL_Rect bounds = modal ? DialogBounds(parent, scale) : SDL_Rect{0, 0, 1080, 640};
+        const auto flags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | (modal ? 0 : SDL_WINDOW_RESIZABLE);
+        const char* title = strings.Get(modal ? "settings.title" : "app.title");
         if (!SDL_CreateWindowAndRenderer(title, bounds.w, bounds.h, flags, &window, &renderer))
             return false;
-        SDL_SetWindowMinimumSize(window, bounds.w, bounds.h);
+        if (modal)
+        {
+            if (!SDL_SetWindowParent(window, parent) || !SDL_SetWindowModal(window, true))
+                return false;
+            SDL_SetWindowPosition(window, bounds.x, bounds.y);
+        }
+        else
+            SDL_SetWindowMinimumSize(window, bounds.w, bounds.h);
 
         context = ImGui::CreateContext();
         ImGui::SetCurrentContext(context);
@@ -75,7 +105,7 @@ struct FrameRenderer
         if (!rendererReady)
             return SDL_SetError("%s", strings.Get("error.imgui"));
 
-        MainWindow::ApplyStyle(std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetDisplayForWindow(window))));
+        MainWindow::ApplyStyle(scale);
         return SDL_ShowWindow(window);
     }
 
@@ -100,7 +130,10 @@ struct FrameRenderer
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        presenter.Present();
+        if (modal)
+            presenter.PresentSettings();
+        else
+            presenter.Present();
         ImGui::Render();
 
         const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
@@ -167,6 +200,7 @@ int Application::Run()
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, strings_.Get("app.title"), SDL_GetError(), nullptr);
         return EXIT_FAILURE;
     }
+    std::optional<FrameRenderer> dialog;
     if (!SDL_AddEventWatch(FrameRenderer::OnLiveResize, &frame))
         return EXIT_FAILURE;
 
@@ -184,7 +218,15 @@ int Application::Run()
                 quit = true;
                 break;
             }
-            frame.ProcessEvent(event);
+            if (dialog && target == dialog->window)
+            {
+                if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+                    presenter.CancelSettings();
+                else
+                    dialog->ProcessEvent(event);
+            }
+            else
+                frame.ProcessEvent(event);
         }
         if (quit)
             break;
@@ -195,10 +237,27 @@ int Application::Run()
             continue;
         }
 
-        frame.Draw(true);
+        frame.Draw(!dialog);
+        if (presenter.SettingsOpen() && !dialog)
+        {
+            if (!dialog.emplace(presenter).Create(strings_, frame.window))
+            {
+                const std::string error = SDL_GetError();
+                presenter.CancelSettings();
+                dialog.reset();
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, strings_.Get("settings.title"), error.c_str(), frame.window);
+            }
+        }
+        if (dialog && presenter.SettingsOpen())
+            dialog->Draw(true);
+        if (dialog && !presenter.SettingsOpen())
+        {
+            dialog.reset();
+            SDL_RaiseWindow(frame.window);
+        }
 
         const Uint64 elapsed = SDL_GetTicks() - start;
-        if (!frame.vsync && elapsed < 16)
+        if (!(dialog ? dialog->vsync : frame.vsync) && elapsed < 16)
             SDL_Delay(static_cast<Uint32>(16 - elapsed));
     }
     SDL_RemoveEventWatch(FrameRenderer::OnLiveResize, &frame);

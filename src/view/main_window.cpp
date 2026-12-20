@@ -45,6 +45,12 @@ void MainWindow::ApplyStyle(float displayScale)
     style.FontSizeBase = 16.0f;
     style.FramePadding = {8, 6};
     style.WindowRounding = 6;
+    style.FrameRounding = 4;
+    style.GrabRounding = 3;
+    style.SeparatorTextBorderSize = 1;
+    style.SeparatorTextPadding = {0, 5};
+    style.Colors[ImGuiCol_PopupBg] = ImVec4(0.09f, 0.12f, 0.16f, 1.0f);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.22f, 0.29f, 1.0f);
     style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.11f, 0.14f, 0.18f, 1.0f);
     if (displayScale > 0)
     {
@@ -53,18 +59,28 @@ void MainWindow::ApplyStyle(float displayScale)
     }
 }
 
-MainWindow::Action MainWindow::Draw(RemovableDrives& drives)
+MainWindow::Action MainWindow::Draw(RemovableDrives& drives, bool blocked)
 {
     Action action = Action::None;
     if (ImGui::BeginMainMenuBar())
     {
+        ImGui::BeginDisabled(blocked);
         if (ImGui::BeginMenu(strings_.Get("menu.file")))
         {
             if (ImGui::MenuItem(strings_.Get("menu.exit")))
                 action = Action::Exit;
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu(strings_.Get("menu.settings")))
+        {
+            if (ImGui::MenuItem(strings_.Get("settings.title"), nullptr, false, drives.Selected() != nullptr))
+                action = Action::OpenSettings;
+            if (!drives.Selected())
+                ImGui::TextDisabled("%s", strings_.Get("settings.selectCard"));
+            ImGui::EndMenu();
+        }
         DrawDriveSelector(drives, strings_);
+        ImGui::EndDisabled();
         ImGui::EndMainMenuBar();
     }
 

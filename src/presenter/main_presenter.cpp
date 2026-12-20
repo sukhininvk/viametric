@@ -22,7 +22,31 @@ void MainPresenter::RefreshDrives()
 void MainPresenter::Present()
 {
     RefreshDrives();
-    if (view_.Draw(drives_) == MainWindow::Action::Exit)
+    using Action = MainWindow::Action;
+    const auto action = view_.Draw(drives_, SettingsOpen());
+    if (action == Action::Exit)
         exitRequested_ = true;
+    else if (action == Action::OpenSettings)
+    {
+        if (const auto* drive = drives_.Selected())
+            settingsError_ = settingsFile_.Load(drive->root, draft_.emplace());
+    }
+}
+
+void MainPresenter::PresentSettings()
+{
+    if (!drives_.Selected())
+        settingsError_ = SettingsError::CardRemoved;
+    const auto action = view_.DrawSettingsDialog(*draft_, settingsError_);
+    if (action == MainWindow::Action::CancelSettings)
+        CancelSettings();
+    else if (action == MainWindow::Action::SaveSettings)
+    {
+        // Check the volume identity again even if the periodic scan isn't due yet.
+        drives_.Update(FindRemovableDrives());
+        settingsError_ = drives_.Selected() ? settingsFile_.Save(*draft_) : SettingsError::CardRemoved;
+        if (settingsError_ == SettingsError::None)
+            draft_.reset();
+    }
 }
 } // namespace viametric

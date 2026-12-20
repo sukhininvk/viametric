@@ -27,6 +27,7 @@ add_executable(viametric WIN32
     src/model/removable_drives.cpp
     src/presenter/main_presenter.cpp
     src/view/main_window.cpp
+    src/view/recorder_settings_dialog.cpp
 )
 target_compile_features(viametric PRIVATE cxx_std_20)
 target_include_directories(viametric PRIVATE include)
