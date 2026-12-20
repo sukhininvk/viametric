@@ -27,7 +27,6 @@ struct TestCard
     TestCard()
     {
         Check(fs::create_directory(root), "create test card");
-        fs::create_directory(path.parent_path());
     }
     ~TestCard()
     {
@@ -58,7 +57,22 @@ void TestSettings()
     TestCard card;
     RecorderSettingsFile file;
     RecorderSettings draft{};
-    Check(file.Load(card.root, draft) == SettingsError::Read, "missing file");
+    Check(file.Load(card.root, draft) == SettingsError::None, "missing SYSTEM");
+    Check(!fs::exists(card.path.parent_path()), "opening the dialog does not write");
+    Check(draft == RecorderSettings{2,1,3,0,0,1,3,1,1,2,3,4}, "initial SP profile");
+    Check(file.Save(draft) == SettingsError::None, "create unchanged defaults");
+    const auto created = card.Read();
+    Check(created[15] == 7 && created[8] != 0, "initial checksum and date");
+    Check(file.Load(card.root, draft) == SettingsError::None, "reload created file");
+    fs::remove(card.path);
+    Check(file.Load(card.root, draft) == SettingsError::None, "missing file in SYSTEM");
+    draft.quality = 0;
+    Check(file.Save(draft) == SettingsError::None && card.Read()[0x19] == 0, "create edited profile");
+    fs::remove(card.path);
+    Check(file.Load(card.root, draft) == SettingsError::None, "prepare concurrent creation");
+    card.Write(created);
+    draft.quality = 3;
+    Check(file.Save(draft) == SettingsError::Changed && card.Read() == created, "preserve concurrent file");
 
     // Settings blocks saved by DRIVE REVIEWER, plus markers in opaque bytes.
     Bytes first = {'S','E','T','D',12,0,0,26,12,20,21,37,48,27,0,7, 2,1,2,0,0,1,2,1,1,2,3,4};

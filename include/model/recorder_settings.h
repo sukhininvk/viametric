@@ -42,6 +42,7 @@ public:
 
 private:
     std::filesystem::path path_;
+    bool creating_ = false;
     std::array<std::uint8_t, 256> original_{};
 };
 } // namespace viametric

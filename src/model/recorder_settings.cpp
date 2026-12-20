@@ -1,6 +1,7 @@
 #include "model/recorder_settings.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -88,18 +89,15 @@ bool SetTimestamp(Bytes& bytes)
     return true;
 }
 
-SettingsError Replace(const fs::path& path, const Bytes& original, const Bytes& bytes)
+SettingsError WriteNew(const fs::path& path, const Bytes& bytes)
 {
-    // Stage on the same volume. Never truncate the card's only settings file.
-    auto temp = path;
-    temp += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp";
 #ifdef _WIN32
-    auto* file = _wfopen(temp.c_str(), L"wbx");
+    auto* file = _wfopen(path.c_str(), L"wbx");
 #else
-    auto* file = std::fopen(temp.c_str(), "wbx");
+    auto* file = std::fopen(path.c_str(), "wbx");
 #endif
     if (!file)
-        return SettingsError::Write;
+        return errno == EEXIST ? SettingsError::Changed : SettingsError::Write;
     // Surface delayed write errors before replacing the original on removable media.
     bool written = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size() &&
                    std::fflush(file) == 0;
@@ -110,21 +108,29 @@ SettingsError Replace(const fs::path& path, const Bytes& original, const Bytes& 
 #endif
     const bool closed = std::fclose(file) == 0;
     std::error_code ec;
-    SettingsError result = SettingsError::Write;
     if (closed && written)
+        return SettingsError::None;
+    fs::remove(path, ec);
+    return SettingsError::Write;
+}
+
+SettingsError Replace(const fs::path& path, const Bytes& original, const Bytes& bytes)
+{
+    auto temp = path;
+    temp += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp";
+    if (WriteNew(temp, bytes) != SettingsError::None)
+        return SettingsError::Write;
+    std::error_code ec;
+    Bytes current;
+    const bool unchanged = Read(path, current) == SettingsError::None && current == original;
+    if (unchanged)
     {
-        Bytes current;
-        if (Read(path, current) != SettingsError::None || current != original)
-            result = SettingsError::Changed;
-        else
-        {
-            fs::rename(temp, path, ec);
-            if (!ec)
-                return SettingsError::None;
-        }
+        fs::rename(temp, path, ec);
+        if (!ec)
+            return SettingsError::None;
     }
     fs::remove(temp, ec);
-    return result;
+    return unchanged ? SettingsError::Write : SettingsError::Changed;
 }
 } // namespace
 
@@ -132,8 +138,20 @@ SettingsError RecorderSettingsFile::Load(const fs::path& root, RecorderSettings&
 {
     path_.clear();
     const auto path = root / "SYSTEM" / "settings.bin";
-    const auto error = Read(path, original_);
-    if (error != SettingsError::None)
+    std::error_code ec;
+    if (!fs::is_directory(root, ec))
+        return SettingsError::Read;
+    const auto directory = fs::symlink_status(path.parent_path(), ec);
+    if (!fs::is_directory(directory) && directory.type() != fs::file_type::not_found)
+        return SettingsError::Read;
+    creating_ = directory.type() == fs::file_type::not_found ||
+                fs::symlink_status(path, ec).type() == fs::file_type::not_found;
+    if (creating_)
+    {
+        // DRIVE REVIEWER's initial SP profile. Defer all writes until Save.
+        original_ = {'S','E','T','D',12,0,0,0,0,0,0,0,0,27,0,7, 2,1,2,0,0,1,2,1,1,2,3,4};
+    }
+    else if (const auto error = Read(path, original_); error != SettingsError::None)
         return error;
 
     constexpr std::uint8_t header[] = {'S', 'E', 'T', 'D', 12, 0, 0};
@@ -168,15 +186,25 @@ SettingsError RecorderSettingsFile::Save(const RecorderSettings& settings)
             return SettingsError::Invalid;
         bytes[0x10 + i] = static_cast<std::uint8_t>(value - field.minimum);
     }
-    if (bytes == original_)
+    if (!creating_ && bytes == original_)
         return SettingsError::None;
 
     if (!SetTimestamp(bytes))
         return SettingsError::Write;
     bytes[0x0f] = Checksum(bytes);
-    const auto result = Replace(path_, original_, bytes);
+    if (creating_)
+    {
+        std::error_code ec;
+        fs::create_directory(path_.parent_path(), ec);
+        if (ec || !fs::is_directory(fs::symlink_status(path_.parent_path(), ec)))
+            return SettingsError::Write;
+    }
+    const auto result = creating_ ? WriteNew(path_, bytes) : Replace(path_, original_, bytes);
     if (result == SettingsError::None)
+    {
+        creating_ = false;
         original_ = bytes;
+    }
     return result;
 }
 } // namespace viametric
