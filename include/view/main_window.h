@@ -3,6 +3,7 @@
 namespace viametric
 {
 class Localization;
+class RemovableDrives;
 
 class MainWindow
 {
@@ -14,7 +15,7 @@ public:
     };
 
     MainWindow(float displayScale, const Localization& strings);
-    Action Draw();
+    Action Draw(RemovableDrives& drives);
 
 private:
     const Localization& strings_;

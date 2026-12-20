@@ -2,6 +2,9 @@
     "app.title": "Viametric",
     "menu.file": "Файл",
     "menu.exit": "Выход",
+    "drive.title": "Карта памяти",
+    "drive.choose": "Выберите накопитель",
+    "drive.none": "Нет съёмных накопителей",
     "error.imgui": "Не удалось инициализировать ImGui.",
     "error.font": "Не удалось загрузить шрифт интерфейса."
 }

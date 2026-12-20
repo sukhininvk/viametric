@@ -2,6 +2,9 @@
     "app.title": "Viametric",
     "menu.file": "File",
     "menu.exit": "Exit",
+    "drive.title": "Memory card",
+    "drive.choose": "Select a drive",
+    "drive.none": "No removable drives",
     "error.imgui": "Failed to initialize ImGui.",
     "error.font": "Could not load the interface font."
 }

@@ -23,6 +23,7 @@ add_executable(viametric WIN32
     src/main.cpp
     src/application.cpp
     src/localization.cpp
+    src/model/removable_drives.cpp
     src/presenter/main_presenter.cpp
     src/view/main_window.cpp
 )
@@ -52,6 +53,10 @@ target_link_libraries(viametric PRIVATE
     FFmpeg::swscale
     FFmpeg::swresample
 )
+
+if(APPLE)
+    target_link_libraries(viametric PRIVATE "-framework CoreFoundation")
+endif()
 
 if(WIN32)
     add_custom_command(TARGET viametric POST_BUILD
