@@ -1,4 +1,4 @@
-foreach(module SDL imgui implot curl sqlite json stb FFmpeg)
+foreach(module SDL imgui curl sqlite json stb FFmpeg)
     if(NOT EXISTS "${PROJECT_SOURCE_DIR}/vendor/${module}/.git")
         message(FATAL_ERROR "Missing vendor/${module}. Run git submodule update --init --recursive")
     endif()
@@ -24,11 +24,6 @@ add_library(imgui STATIC
 add_library(ImGui::ImGui ALIAS imgui)
 target_include_directories(imgui PUBLIC vendor/imgui vendor/imgui/backends)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
-
-add_library(implot STATIC vendor/implot/implot.cpp vendor/implot/implot_items.cpp)
-add_library(ImPlot::ImPlot ALIAS implot)
-target_include_directories(implot PUBLIC vendor/implot)
-target_link_libraries(implot PUBLIC ImGui::ImGui)
 
 add_library(stb INTERFACE)
 add_library(stb::stb ALIAS stb)

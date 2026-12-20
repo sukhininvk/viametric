@@ -115,7 +115,7 @@ $env:SDL_PREFERRED_LOCALES = "ru"
 
 ## Зависимости
 
-- SDL3, Dear ImGui, ImPlot, libcurl и SQLite собираются статически.
+- SDL3, Dear ImGui, libcurl и SQLite собираются статически.
   Для ImGui включены бэкенды `imgui_impl_sdl3` и `imgui_impl_sdlrenderer3`.
   HTTPS в Windows использует Schannel.
 - nlohmann/json и stb подключены как заголовочные библиотеки. Для нужного

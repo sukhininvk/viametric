@@ -2,12 +2,6 @@
     "app.title": "Viametric",
     "menu.file": "File",
     "menu.exit": "Exit",
-    "menu.view": "View",
-    "workspace.no_recording": "No recording loaded",
-    "timing.title": "Frame timing",
-    "timing.frame_time": "Frame time",
-    "unit.fps": "FPS",
-    "unit.ms": "ms",
     "error.imgui": "Failed to initialize ImGui.",
     "error.font": "Could not load the interface font."
 }

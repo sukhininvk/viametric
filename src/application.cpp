@@ -6,7 +6,6 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
-#include <implot.h>
 
 #include <cstdlib>
 #include <string>
@@ -26,8 +25,6 @@ Application::~Application()
         ImGui_ImplSDLRenderer3_Shutdown();
     if (platformReady_)
         ImGui_ImplSDL3_Shutdown();
-    if (ImPlot::GetCurrentContext())
-        ImPlot::DestroyContext();
     if (ImGui::GetCurrentContext())
         ImGui::DestroyContext();
     if (renderer_)
@@ -55,7 +52,6 @@ bool Application::Initialize()
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    ImPlot::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
@@ -104,11 +100,10 @@ int Application::Run()
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        const ImGuiIO& io = ImGui::GetIO();
-        presenter.Present(io.DeltaTime, io.Framerate);
+        presenter.Present();
         ImGui::Render();
 
-        const ImVec2 scale = io.DisplayFramebufferScale;
+        const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
         SDL_SetRenderScale(renderer_, scale.x, scale.y);
         SDL_SetRenderDrawColor(renderer_, 17, 23, 31, 255);
         SDL_RenderClear(renderer_);

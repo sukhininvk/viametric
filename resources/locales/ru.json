@@ -2,12 +2,6 @@
     "app.title": "Viametric",
     "menu.file": "Файл",
     "menu.exit": "Выход",
-    "menu.view": "Вид",
-    "workspace.no_recording": "Запись не загружена",
-    "timing.title": "Время кадра",
-    "timing.frame_time": "Время кадра",
-    "unit.fps": "кадр/с",
-    "unit.ms": "мс",
     "error.imgui": "Не удалось инициализировать ImGui.",
     "error.font": "Не удалось загрузить шрифт интерфейса."
 }

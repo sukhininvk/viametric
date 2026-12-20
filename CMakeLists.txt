@@ -42,7 +42,6 @@ add_dependencies(viametric viametric_resources)
 target_link_libraries(viametric PRIVATE
     SDL3::SDL3
     ImGui::ImGui
-    ImPlot::ImPlot
     CURL::libcurl
     SQLite::SQLite3
     nlohmann_json::nlohmann_json
