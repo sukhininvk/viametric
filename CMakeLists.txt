@@ -23,6 +23,7 @@ add_executable(viametric WIN32
     src/main.cpp
     src/application.cpp
     src/localization.cpp
+    src/model/recorder_settings.cpp
     src/model/removable_drives.cpp
     src/presenter/main_presenter.cpp
     src/view/main_window.cpp
@@ -56,6 +57,14 @@ target_link_libraries(viametric PRIVATE
 
 if(APPLE)
     target_link_libraries(viametric PRIVATE "-framework CoreFoundation")
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(recorder_settings_test tests/recorder_settings_test.cpp src/model/recorder_settings.cpp)
+    target_compile_features(recorder_settings_test PRIVATE cxx_std_20)
+    target_include_directories(recorder_settings_test PRIVATE include)
+    add_test(NAME recorder_settings COMMAND recorder_settings_test)
 endif()
 
 if(WIN32)
