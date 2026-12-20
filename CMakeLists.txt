@@ -19,9 +19,19 @@ endif()
 
 include(cmake/Dependencies.cmake)
 
-add_executable(viametric src/main.cpp)
+add_executable(viametric src/main.cpp src/localization.cpp)
 target_compile_features(viametric PRIVATE cxx_std_20)
 target_include_directories(viametric PRIVATE include)
+
+# Copy edited translations even when the executable does not need relinking.
+add_custom_target(viametric_resources
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
+        "${PROJECT_SOURCE_DIR}/resources" "$<TARGET_FILE_DIR:viametric>/resources"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${PROJECT_SOURCE_DIR}/vendor/imgui/misc/fonts/DroidSans.ttf"
+        "$<TARGET_FILE_DIR:viametric>/resources/DroidSans.ttf"
+    VERBATIM)
+add_dependencies(viametric viametric_resources)
 
 target_link_libraries(viametric PRIVATE
     SDL3::SDL3
