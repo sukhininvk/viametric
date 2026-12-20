@@ -8,6 +8,15 @@ endif()
 
 project(viametric LANGUAGES C CXX)
 
+# Ninja relies on the developer shell or IDE to select the MSVC target.
+if(MSVC AND DEFINED VIAMETRIC_MSVC_ARCH)
+    string(TOLOWER "${MSVC_CXX_ARCHITECTURE_ID}" msvc_arch)
+    if(NOT msvc_arch STREQUAL VIAMETRIC_MSVC_ARCH)
+        message(FATAL_ERROR "This preset expects ${VIAMETRIC_MSVC_ARCH}, but MSVC targets ${msvc_arch}. "
+            "Use the matching Native Tools prompt and reconfigure with --fresh.")
+    endif()
+endif()
+
 include(cmake/Dependencies.cmake)
 
 add_executable(viametric src/main.cpp)

@@ -2,34 +2,92 @@
 
 Просмотр записей штатных видеорегистраторов Nissan DJ4-D и DJ4-S.
 
-## Сборка на Windows x64
+## Сборка
 
-Понадобятся Git, CMake 3.26 или новее, Ninja и Visual Studio с инструментами
-разработки для C++ и Windows SDK. Для сборки FFmpeg нужны Bash и GNU Make
-из MSYS2. В терминале MSYS2 установите Make командой `pacman -S make`.
-NASM опционален и включает ассемблерные оптимизации FFmpeg для x86 и x64.
+Понадобятся Git, CMake 3.26+, Ninja и компилятор с поддержкой C++20.
+Перед первой сборкой и после смены версий подмодулей выполните из корня проекта
 
-Из корня проекта в **x64 Native Tools Command Prompt for VS** выполните
-
-```bat
+```sh
 git submodule update --init --recursive
-cmake --preset x64-debug
-cmake --build out/build/x64-debug --target viametric
-out\build\x64-debug\viametric.exe
 ```
 
-Для Release замените `x64-debug` на `x64-release`. В Visual Studio можно
-открыть папку проекта и выбрать соответствующий пресет.
+Команда `cmake --workflow --preset <профиль>` настраивает проект и собирает
+`viametric` в каталоге `out/build/<профиль>`. На Windows запускайте её
+в **x64 Native Tools Command Prompt for VS**.
 
-CMake ищет инструменты в `C:/msys64/usr/bin` и в `PATH`. Если MSYS2 находится
-в другом каталоге, задайте пути при конфигурации, например
+| Система | Debug | Release |
+| --- | --- | --- |
+| Windows x64 | `cmake --workflow --preset windows-debug` | `cmake --workflow --preset windows-release` |
+| Linux | `cmake --workflow --preset linux-debug` | `cmake --workflow --preset linux-release` |
+| macOS | `cmake --workflow --preset macos-debug` | `cmake --workflow --preset macos-release` |
+
+Чтобы посмотреть доступные профили, выполните `cmake --list-presets=all`.
+У конфигурации и сборки одинаковые имена. Их можно запускать отдельно,
+например при смене компилятора или параметров CMake.
+
+```sh
+cmake --preset linux-debug
+cmake --build --preset linux-debug
+./out/build/linux-debug/viametric
+```
+
+### Windows
+
+Установите Visual Studio или Build Tools с инструментами разработки на C++,
+Windows SDK и CMake Tools. В терминале MSYS2 выполните `pacman -S make`.
+В Visual Studio откройте папку проекта и выберите `windows-debug` или
+`windows-release` рядом с `Local Machine`. Для сборки из командной строки
+откройте **x64 Native Tools Command Prompt for VS** в корне проекта.
+В этом терминале уже настроено окружение MSVC x64.
 
 ```bat
-cmake --preset x64-debug -DFFMPEG_BASH=D:/msys64/usr/bin/bash.exe -DFFMPEG_MAKE=D:/msys64/usr/bin/make.exe
+cmake --workflow --preset windows-release
+.\out\build\windows-release\viametric.exe
+```
+
+CMake ищет Bash и GNU Make в `C:/msys64/usr/bin` и в `PATH`.
+Если MSYS2 находится в другом каталоге, один раз укажите пути в x64 Native Tools
+Command Prompt для выбранного профиля
+
+```bat
+cmake --preset windows-debug -DFFMPEG_BASH=D:/msys64/usr/bin/bash.exe -DFFMPEG_MAKE=D:/msys64/usr/bin/make.exe
 ```
 
 Также поддерживается Bash из Git for Windows с совместимым MSYS2
 `make.exe` в `out/tools/usr/bin`. Этот каталог не хранится в Git.
+
+### Linux
+
+Для Ubuntu 24.04 с X11, Wayland и ALSA установите инструменты сборки,
+OpenSSL и библиотеки разработки SDL
+
+```sh
+sudo apt install build-essential git cmake ninja-build pkg-config libssl-dev \
+  libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+  libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+  libwayland-dev wayland-protocols libgl-dev libegl-dev
+cmake --workflow --preset linux-release
+./out/build/linux-release/viametric
+```
+
+Для других дистрибутивов см. [зависимости SDL](vendor/SDL/docs/README-linux.md).
+Используйте нативный клон с окончаниями строк LF и путём без пробелов для скриптов FFmpeg.
+
+### macOS
+
+Профили рассчитаны на нативную сборку Apple Clang для архитектуры текущего
+Mac. Установите Xcode Command Line Tools (`xcode-select --install`), затем
+установите зависимости через Homebrew и укажите расположение OpenSSL для curl.
+
+```sh
+brew install cmake ninja make pkgconf openssl@3
+export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+cmake --workflow --preset macos-release
+./out/build/macos-release/viametric
+```
+
+Как и на Linux, выберите путь без пробелов. Результат сборки — исполняемый
+файл в каталоге профиля. Упаковка в `.app` не настроена.
 
 ## Зависимости
 
@@ -41,6 +99,7 @@ cmake --preset x64-debug -DFFMPEG_BASH=D:/msys64/usr/bin/bash.exe -DFFMPEG_MAKE=
 - SQLite генерирует `sqlite3.c` и `sqlite3.h` в каталоге сборки с помощью
   встроенного Jim Tcl.
 - FFmpeg собирается из подмодуля для чтения локальных MOV/MP4 с H.264 и
-  PCM S16LE/S16BE. Пять DLL копируются рядом с `viametric.exe`.
+  PCM S16LE/S16BE. На Windows пять DLL копируются рядом с `viametric.exe`.
   При первой сборке этот этап может занять несколько минут. На Windows
   сборка использует копию исходников из индекса Git с окончаниями строк LF.
+  NASM опционален и включает ассемблерные оптимизации для x64.

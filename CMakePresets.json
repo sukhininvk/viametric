@@ -1,105 +1,117 @@
-﻿{
-    "version": 3,
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 26, "patch": 0 },
     "configurePresets": [
         {
-            "name": "windows-base",
+            "name": "base",
             "hidden": true,
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/out/build/${presetName}",
             "installDir": "${sourceDir}/out/install/${presetName}",
+            "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": true }
+        },
+        {
+            "name": "debug",
+            "hidden": true,
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+        },
+        {
+            "name": "release",
+            "hidden": true,
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        },
+        {
+            "name": "windows",
+            "hidden": true,
+            "inherits": "base",
+            "architecture": { "value": "x64", "strategy": "external" },
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "cl.exe",
-                "CMAKE_CXX_COMPILER": "cl.exe"
-            },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Windows"
+                "CMAKE_CXX_COMPILER": "cl.exe",
+                "VIAMETRIC_MSVC_ARCH": "x64"
             }
         },
         {
-            "name": "x64-debug",
-            "displayName": "x64 Debug",
-            "inherits": "windows-base",
-            "architecture": {
-                "value": "x64",
-                "strategy": "external"
-            },
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "$env{VSINSTALLDIR}Common7/IDE/CommonExtensions/Microsoft/CMake/cmake/Microsoft/SegmentHeap.cmake"
+            "name": "unix-base",
+            "hidden": true,
+            "inherits": "base",
+            "vendor": {
+                "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
+                    "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}"
+                }
             }
         },
         {
-            "name": "x64-release",
-            "displayName": "x64 Release",
-            "inherits": "x64-debug",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "$env{VSINSTALLDIR}Common7/IDE/CommonExtensions/Microsoft/CMake/cmake/Microsoft/SegmentHeap.cmake"
-            }
+            "name": "linux",
+            "hidden": true,
+            "inherits": "unix-base",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
         },
         {
-            "name": "x86-debug",
-            "displayName": "x86 Debug",
-            "inherits": "windows-base",
-            "architecture": {
-                "value": "x86",
-                "strategy": "external"
-            },
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "$env{VSINSTALLDIR}Common7/IDE/CommonExtensions/Microsoft/CMake/cmake/Microsoft/SegmentHeap.cmake"
-            }
+            "name": "macos",
+            "hidden": true,
+            "inherits": "unix-base",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+        },
+        { "name": "windows-debug", "inherits": ["windows", "debug"], "displayName": "Windows x64 Debug" },
+        { "name": "windows-release", "inherits": ["windows", "release"], "displayName": "Windows x64 Release" },
+        { "name": "linux-debug", "inherits": ["linux", "debug"], "displayName": "Linux Debug" },
+        { "name": "linux-release", "inherits": ["linux", "release"], "displayName": "Linux Release" },
+        { "name": "macos-debug", "inherits": ["macos", "debug"], "displayName": "macOS Debug" },
+        { "name": "macos-release", "inherits": ["macos", "release"], "displayName": "macOS Release" }
+    ],
+    "buildPresets": [
+        { "name": "app", "hidden": true, "targets": ["viametric"] },
+        { "name": "windows-debug", "inherits": "app", "configurePreset": "windows-debug" },
+        { "name": "windows-release", "inherits": "app", "configurePreset": "windows-release" },
+        { "name": "linux-debug", "inherits": "app", "configurePreset": "linux-debug" },
+        { "name": "linux-release", "inherits": "app", "configurePreset": "linux-release" },
+        { "name": "macos-debug", "inherits": "app", "configurePreset": "macos-debug" },
+        { "name": "macos-release", "inherits": "app", "configurePreset": "macos-release" }
+    ],
+    "workflowPresets": [
+        {
+            "name": "windows-debug",
+            "steps": [
+                { "type": "configure", "name": "windows-debug" },
+                { "type": "build", "name": "windows-debug" }
+            ]
         },
         {
-            "name": "x86-release",
-            "displayName": "x86 Release",
-            "inherits": "x86-debug",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "$env{VSINSTALLDIR}Common7/IDE/CommonExtensions/Microsoft/CMake/cmake/Microsoft/SegmentHeap.cmake"
-            }
+            "name": "windows-release",
+            "steps": [
+                { "type": "configure", "name": "windows-release" },
+                { "type": "build", "name": "windows-release" }
+            ]
         },
         {
             "name": "linux-debug",
-            "displayName": "Linux Debug",
-            "generator": "Ninja",
-            "binaryDir": "${sourceDir}/out/build/${presetName}",
-            "installDir": "${sourceDir}/out/install/${presetName}",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug"
-            },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            },
-            "vendor": {
-                "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
-                    "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}"
-                }
-            }
+            "steps": [
+                { "type": "configure", "name": "linux-debug" },
+                { "type": "build", "name": "linux-debug" }
+            ]
+        },
+        {
+            "name": "linux-release",
+            "steps": [
+                { "type": "configure", "name": "linux-release" },
+                { "type": "build", "name": "linux-release" }
+            ]
         },
         {
             "name": "macos-debug",
-            "displayName": "macOS Debug",
-            "generator": "Ninja",
-            "binaryDir": "${sourceDir}/out/build/${presetName}",
-            "installDir": "${sourceDir}/out/install/${presetName}",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug"
-            },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Darwin"
-            },
-            "vendor": {
-                "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
-                    "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}"
-                }
-            }
+            "steps": [
+                { "type": "configure", "name": "macos-debug" },
+                { "type": "build", "name": "macos-debug" }
+            ]
+        },
+        {
+            "name": "macos-release",
+            "steps": [
+                { "type": "configure", "name": "macos-release" },
+                { "type": "build", "name": "macos-release" }
+            ]
         }
     ]
 }

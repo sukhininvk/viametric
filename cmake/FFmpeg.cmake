@@ -39,6 +39,11 @@ if(MSVC)
     endif()
 else()
     find_program(FFMPEG_MAKE NAMES gmake make REQUIRED)
+    list(APPEND ffmpeg_configure "--cc=${CMAKE_C_COMPILER}" "--cxx=${CMAKE_CXX_COMPILER}")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Each FFmpeg library must also be able to locate its own dependencies.
+        list(APPEND ffmpeg_configure --enable-rpath)
+    endif()
 endif()
 
 find_program(FFMPEG_NASM nasm)
