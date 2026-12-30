@@ -63,16 +63,17 @@ void TestRecordings()
     card.Add("PICTURE/ignored.mov");
     const auto items = FindRecordings(root);
     Check(!items.readError && items.videos.size() == 5, "video filter");
-    Check(items.videos[0].timestamp == "2026-12-30 18:21:04" && items.videos[0].bytes == 4, "newest first");
+    Check(items.videos[0].type == RecordingType::Manual && items.videos[0].timestamp == "2024-02-29 01:01:01",
+          "oldest video first, including leap day");
     Check(items.videos[1].type == RecordingType::Normal && items.videos[2].type == RecordingType::Event,
           "keep matching filenames in different folders");
     Check(fs::equivalent(items.videos[1].path, card.root / "NORMAL/261228063942.MOV") &&
           fs::equivalent(items.videos[2].path, card.root / "EVENT/261228063942.mov"),
           "previews use the correct source for matching filenames");
-    Check(items.videos[3].type == RecordingType::Manual && !items.videos[3].timestamp.empty(), "leap day");
+    Check(items.videos[3].timestamp == "2026-12-30 18:21:04" && items.videos[3].bytes == 4, "latest dated video");
     Check(items.videos.back().timestamp.empty(), "invalid date sorted last");
-    Check(items.events.size() == 2 && items.events[0].type == RecordingType::Parking &&
-          items.events[1].type == RecordingType::Event, "event filter");
+    Check(items.events.size() == 2 && items.events[0].type == RecordingType::Event &&
+          items.events[1].type == RecordingType::Parking, "events in chronological order");
     Check(items.photos.size() == 2 && items.photos[1].filename == "\xD1\x84\xD0\xBE\xD1\x82\xD0\xBE.jpeg",
           "UTF-8 photo name");
 

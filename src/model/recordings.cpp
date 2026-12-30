@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <utility>
 
 namespace viametric
@@ -90,15 +91,19 @@ Recordings FindRecordings(const std::string& root)
     ScanFolder(path / "PARKING", RecordingType::Parking, result);
     ScanFolder(path / "PICTURE", RecordingType::Photo, result);
 
-    auto newestFirst = [](const Recording& a, const Recording& b) {
-        if (a.timestamp != b.timestamp)
-            return a.timestamp > b.timestamp;
-        if (a.filename != b.filename)
-            return a.filename < b.filename;
-        return a.type < b.type;
+    auto sortByTime = [](std::vector<Recording>& items, auto compare) {
+        std::sort(items.begin(), items.end(), [compare](const Recording& a, const Recording& b) {
+            if (a.timestamp.empty() != b.timestamp.empty())
+                return !a.timestamp.empty();
+            if (a.timestamp != b.timestamp)
+                return compare(a.timestamp, b.timestamp);
+            if (a.filename != b.filename)
+                return a.filename < b.filename;
+            return a.type < b.type;
+        });
     };
-    std::sort(result.videos.begin(), result.videos.end(), newestFirst);
-    std::sort(result.photos.begin(), result.photos.end(), newestFirst);
+    sortByTime(result.videos, std::less<>{});
+    sortByTime(result.photos, std::greater<>{});
     for (const auto& video : result.videos)
         if (video.type == RecordingType::Event || video.type == RecordingType::Parking)
             result.events.push_back(video);
