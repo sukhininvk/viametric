@@ -1,6 +1,7 @@
 #pragma once
 
 #include "model/recorder_settings.h"
+#include "model/recordings.h"
 #include "model/removable_drives.h"
 
 #include <chrono>
@@ -17,6 +18,7 @@ public:
     explicit MainPresenter(MainWindow& view) : view_(view) {}
 
     void Present();
+    void OpenFolder(const std::string& path);
     void PresentSettings();
     bool SettingsOpen() const { return draft_.has_value(); }
     void CancelSettings() { draft_.reset(); }
@@ -27,6 +29,8 @@ private:
 
     MainWindow& view_;
     RemovableDrives drives_;
+    std::string folder_;
+    RecordingList recordings_;
     std::future<std::vector<RemovableDrive>> driveScan_;
     std::chrono::steady_clock::time_point nextScan_{};
     RecorderSettingsFile settingsFile_;

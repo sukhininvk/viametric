@@ -19,11 +19,22 @@ void MainPresenter::RefreshDrives()
         driveScan_ = std::async(std::launch::async, FindRemovableDrives);
 }
 
+void MainPresenter::OpenFolder(const std::string& path)
+{
+    drives_.ClearSelection();
+    folder_ = path;
+    recordings_.Refresh();
+}
+
 void MainPresenter::Present()
 {
     RefreshDrives();
+    const auto* selected = drives_.Selected();
+    if (selected)
+        folder_.clear();
+    recordings_.Update(selected ? selected->root : folder_);
     using Action = MainWindow::Action;
-    const auto action = view_.Draw(drives_, SettingsOpen());
+    const auto action = view_.Draw(drives_, recordings_, SettingsOpen());
     if (action == Action::Exit)
         exitRequested_ = true;
     else if (action == Action::OpenSettings)

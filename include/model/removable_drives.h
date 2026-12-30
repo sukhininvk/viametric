@@ -20,6 +20,7 @@ public:
     void Update(std::vector<RemovableDrive> drives);
     const std::vector<RemovableDrive>& Items() const { return drives_; }
     void Select(const RemovableDrive& drive) { selectedRoot_ = drive.root; }
+    void ClearSelection() { selectedRoot_.clear(); }
     const RemovableDrive* Selected() const;
 
 private:

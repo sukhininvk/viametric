@@ -37,11 +37,11 @@ SDL_Rect DialogBounds(SDL_Window* parent, float scale)
 // Each native window owns its renderer, font textures and ImGui input state.
 struct FrameRenderer
 {
-    explicit FrameRenderer(MainPresenter& presenter) : presenter(presenter) {}
+    FrameRenderer() = default;
     FrameRenderer(const FrameRenderer&) = delete;
     FrameRenderer& operator=(const FrameRenderer&) = delete;
 
-    MainPresenter& presenter;
+    MainPresenter* presenter = nullptr;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     ImGuiContext* context = nullptr;
@@ -131,9 +131,9 @@ struct FrameRenderer
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
         if (modal)
-            presenter.PresentSettings();
+            presenter->PresentSettings();
         else
-            presenter.Present();
+            presenter->Present();
         ImGui::Render();
 
         const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
@@ -197,14 +197,16 @@ int Application::Run()
     if (!initialized_)
         return EXIT_FAILURE;
 
-    MainWindow view(strings_);
-    MainPresenter presenter(view);
-    FrameRenderer frame(presenter);
+    FrameRenderer frame;
     if (!frame.Create(strings_))
     {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, strings_.Get("app.title"), SDL_GetError(), nullptr);
         return EXIT_FAILURE;
     }
+    // The view owns textures that must be released before the renderer.
+    MainWindow view(strings_, frame.renderer);
+    MainPresenter presenter(view);
+    frame.presenter = &presenter;
     std::optional<FrameRenderer> dialog;
     if (!SDL_AddEventWatch(FrameRenderer::OnLiveResize, &frame))
         return EXIT_FAILURE;
@@ -223,7 +225,13 @@ int Application::Run()
                 quit = true;
                 break;
             }
-            if (dialog && target == dialog->window)
+            if (event.type == SDL_EVENT_DROP_FILE && target == frame.window && !presenter.SettingsOpen())
+            {
+                SDL_PathInfo info{};
+                if (SDL_GetPathInfo(event.drop.data, &info) && info.type == SDL_PATHTYPE_DIRECTORY)
+                    presenter.OpenFolder(event.drop.data);
+            }
+            else if (dialog && target == dialog->window)
             {
                 if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                     presenter.CancelSettings();
@@ -245,7 +253,8 @@ int Application::Run()
         frame.Draw(!dialog);
         if (presenter.SettingsOpen() && !dialog)
         {
-            if (!dialog.emplace(presenter).Create(strings_, frame.window))
+            dialog.emplace().presenter = &presenter;
+            if (!dialog->Create(strings_, frame.window))
             {
                 const std::string error = SDL_GetError();
                 presenter.CancelSettings();

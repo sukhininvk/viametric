@@ -1,10 +1,13 @@
 #include "view/main_window.h"
 #include "localization.h"
+#include "model/recordings.h"
 #include "model/removable_drives.h"
 
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 
 namespace viametric
 {
@@ -15,6 +18,8 @@ constexpr ImU32 toolbar = IM_COL32(52, 57, 63, 255);
 constexpr ImU32 divider = IM_COL32(24, 27, 31, 255);
 constexpr ImU32 muted = IM_COL32(163, 172, 182, 255);
 constexpr ImU32 accent = IM_COL32(73, 170, 244, 255);
+constexpr const char* recordingTypes[] = {"recordings.normal", "recordings.manual", "recordings.event",
+                                          "recordings.parking", "recordings.photo"};
 
 void CenterText(float x, float y, const char* text, ImU32 color = muted)
 {
@@ -22,7 +27,7 @@ void CenterText(float x, float y, const char* text, ImU32 color = muted)
     ImGui::GetWindowDrawList()->AddText({x - size.x / 2, y - size.y / 2}, color, text);
 }
 
-void DrawVideo(ImVec2 start, ImVec2 end, const Localization& strings)
+void DrawVideo(ImVec2 start, ImVec2 end, const char* caption)
 {
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(start, end, IM_COL32(6, 8, 10, 255));
@@ -33,7 +38,9 @@ void DrawVideo(ImVec2 start, ImVec2 end, const Localization& strings)
     draw->AddRect({x - 1.6f * em, y - em}, {x + 1.6f * em, y + em}, outline, 0.25f * em, 2);
     draw->AddTriangleFilled({x - 0.3f * em, y - 0.5f * em}, {x + 0.5f * em, y},
                             {x - 0.3f * em, y + 0.5f * em}, outline);
-    CenterText(x, y + 2.3f * em, strings.Get("viewer.noVideo"));
+    draw->PushClipRect(start, end, true);
+    CenterText(x, y + 2.3f * em, caption);
+    draw->PopClipRect();
 }
 
 // The timeline and transport controls stay inactive until a recording is loaded.
@@ -155,7 +162,131 @@ void DrawMapIcon(float x, float y, float size, ImU32 color)
     }
 }
 
-void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, int& tab, bool& mapOpen)
+const std::vector<Recording>& TabItems(const Recordings& items, int tab)
+{
+    if (tab == 1)
+        return items.events;
+    if (tab == 2)
+        return items.photos;
+    return items.videos;
+}
+
+constexpr float previewWidth = 6.4f;
+
+void DrawPreview(SDL_Texture* texture, ImVec2 start, ImVec2 end)
+{
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(start, end, divider, 3);
+    const ImVec2 center{(start.x + end.x) / 2, (start.y + end.y) / 2};
+    if (!texture)
+    {
+        const float r = (end.y - start.y) * 0.16f;
+        draw->AddRect({center.x - 1.6f * r, center.y - r}, {center.x + 1.6f * r, center.y + r}, muted, 2);
+        draw->AddLine({center.x - r, center.y + 0.5f * r}, {center.x, center.y - 0.4f * r}, muted);
+        draw->AddLine({center.x, center.y - 0.4f * r}, {center.x + r, center.y + 0.5f * r}, muted);
+        return;
+    }
+    const float scale = std::min((end.x - start.x) / texture->w, (end.y - start.y) / texture->h);
+    const float x = scale * texture->w / 2;
+    const float y = scale * texture->h / 2;
+    draw->AddImageRounded(reinterpret_cast<ImTextureID>(texture), {center.x - x, center.y - y},
+                          {center.x + x, center.y + y}, {0, 0}, {1, 1}, IM_COL32_WHITE, 3);
+}
+
+void DrawRecordingRow(const Recording& item, int index, int& selected, const Localization& strings,
+                      ThumbnailCache& thumbnails, float height)
+{
+    const float em = ImGui::GetFontSize();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float left = pos.x + 0.7f * em;
+    const float right = pos.x + width - 0.55f * em;
+    const float previewX = right - previewWidth * em;
+    const float textEnd = previewX - 0.7f * em;
+    ImGui::PushID(index);
+    if (ImGui::Selectable("##recording", selected == index, 0, {width, height}))
+        selected = index;
+    if (ImGui::CalcTextSize(item.filename.c_str()).x > textEnd - left)
+        ImGui::SetItemTooltip("%s", item.filename.c_str());
+    ImGui::PopID();
+
+    auto* draw = ImGui::GetWindowDrawList();
+    const char* type = strings.Get(recordingTypes[static_cast<int>(item.type)]);
+    const char* time = item.timestamp.empty() ? strings.Get("recordings.unknownTime") : item.timestamp.c_str();
+    char size[48];
+    std::snprintf(size, sizeof(size), "%.1f %s", item.bytes / 1048576.0, strings.Get("recordings.mib"));
+    draw->PushClipRect(pos, {textEnd, pos.y + height}, true);
+    draw->AddText({left, pos.y + 0.45f * em}, IM_COL32_WHITE, time);
+    draw->AddText({left, pos.y + 1.8f * em}, muted, item.filename.c_str());
+    draw->AddText({left, pos.y + 3.15f * em}, item.type == RecordingType::Normal ? muted : accent, type);
+    draw->AddText({textEnd - ImGui::CalcTextSize(size).x, pos.y + 3.15f * em}, muted, size);
+    draw->PopClipRect();
+    DrawPreview(thumbnails.Get(item), {previewX, pos.y + 0.5f * em}, {right, pos.y + height - 0.5f * em});
+    draw->AddLine({pos.x, pos.y + height - 1}, {pos.x + width, pos.y + height - 1}, divider);
+    if (selected == index)
+        draw->AddRectFilled(pos, {pos.x + 3, pos.y + height - 1}, accent);
+}
+
+void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const RecordingList& recordings,
+                    ThumbnailCache& thumbnails, int tab, const char* empty, int& selected)
+{
+    const float center = (start.x + end.x) / 2;
+    const float mid = (start.y + end.y) / 2;
+    const float em = ImGui::GetFontSize();
+    if (recordings.Root().empty() || recordings.Loading())
+    {
+        selected = -1;
+        if (recordings.Loading())
+            CenterText(center, mid, strings.Get("recordings.loading"));
+        else
+        {
+            CenterText(center, mid - 0.7f * em, strings.Get("recordings.select"));
+            CenterText(center, mid + 0.7f * em, strings.Get("recordings.drop"));
+        }
+        return;
+    }
+
+    const auto& items = TabItems(recordings.Items(), tab);
+    const float barHeight = 2.1f * em;
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(start, {end.x, start.y + barHeight}, toolbar);
+    ImGui::SetCursorScreenPos({start.x + 0.7f * em, start.y + (barHeight - em) / 2});
+    ImGui::Text("%s %zu", strings.Get("recordings.total"), items.size());
+    start.y += barHeight;
+    if (recordings.Items().readError)
+    {
+        CenterText(center, start.y + em, strings.Get("recordings.readError"), IM_COL32(255, 190, 115, 255));
+        start.y += 2 * em;
+    }
+    if (items.empty())
+    {
+        if (!recordings.Items().readError)
+            CenterText(center, (start.y + end.y) / 2, strings.Get(empty));
+        return;
+    }
+
+    ImGui::SetCursorScreenPos(start);
+    if (ImGui::BeginChild("##recordings", {end.x - start.x, end.y - start.y}))
+    {
+        if (ImGui::IsWindowAppearing())
+            ImGui::SetScrollY(0);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32(56, 75, 93, 255));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, IM_COL32(44, 79, 109, 255));
+        ImGuiListClipper clipper;
+        const float height = std::round(4.6f * em);
+        clipper.Begin(static_cast<int>(items.size()), height);
+        while (clipper.Step())
+            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
+                DrawRecordingRow(items[i], i, selected, strings, thumbnails, height);
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar();
+    }
+    ImGui::EndChild();
+}
+
+void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const RecordingList& recordings,
+                 ThumbnailCache& thumbnails, int& tab, int& selected, bool& mapOpen)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
@@ -179,8 +310,11 @@ void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, int& tab
         ImGui::SetCursorScreenPos({x, start.y});
         ImGui::PushStyleColor(ImGuiCol_Button, tab == i ? panel : divider);
         ImGui::PushStyleColor(ImGuiCol_Text, tab == i ? IM_COL32_WHITE : muted);
-        if (ImGui::Button(strings.Get(tabs[i].title), {tabWidth, row}))
+        if (ImGui::Button(strings.Get(tabs[i].title), {tabWidth, row}) && tab != i)
+        {
             tab = i;
+            selected = -1;
+        }
         ImGui::PopStyleColor(2);
     }
     const float activeX = start.x + tab * tabWidth;
@@ -188,7 +322,10 @@ void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, int& tab
 
     const float mapHeight = mapOpen ? (end.y - start.y - 2 * row) * 0.45f : 0;
     const float mapY = end.y - mapHeight - row;
-    CenterText(center, (start.y + row + mapY) / 2, strings.Get(tabs[tab].empty));
+    ImGui::PushID(tab);
+    DrawRecordings({start.x, start.y + row}, {end.x, mapY}, strings, recordings,
+                   thumbnails, tab, tabs[tab].empty, selected);
+    ImGui::PopID();
     ImGui::SetCursorScreenPos({start.x, mapY});
     ImGui::PushStyleColor(ImGuiCol_Button, toolbar);
     const bool toggle = ImGui::Button(strings.Get("viewer.map"), {width, row});
@@ -211,13 +348,10 @@ void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, int& tab
         mapOpen = !mapOpen;
 }
 
-void DrawStatus(ImVec2 start, ImVec2 end, const RemovableDrives& drives, const Localization& strings)
+void DrawStatus(ImVec2 start, ImVec2 end, const char* source, const Localization& strings)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
-    const auto* drive = drives.Selected();
-    const char* source = drive ? drive->root.c_str()
-                               : strings.Get(drives.Items().empty() ? "drive.none" : "drive.choose");
     const char* gps = strings.Get("viewer.noGps");
     const float gpsX = end.x - em - ImGui::CalcTextSize(gps).x;
     draw->AddRectFilled({start.x, start.y + 1}, end, panel);
@@ -227,16 +361,17 @@ void DrawStatus(ImVec2 start, ImVec2 end, const RemovableDrives& drives, const L
     draw->AddText({gpsX, start.y + 0.3f * em}, muted, gps);
 }
 
-void DrawDriveSelector(RemovableDrives& drives, const Localization& strings)
+void DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings)
 {
     const auto* selected = drives.Selected();
     const bool empty = drives.Items().empty();
-    const char* preview = selected ? selected->displayName.c_str()
+    const bool folder = !selected && !recordings.Root().empty();
+    const char* preview = selected ? selected->displayName.c_str() : folder ? recordings.Root().c_str()
                                    : strings.Get(empty ? "drive.none" : "drive.choose");
 
     ImGui::Separator();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(strings.Get("drive.title"));
+    ImGui::TextUnformatted(strings.Get(folder ? "recordings.folder" : "drive.title"));
     ImGui::BeginDisabled(empty);
     ImGui::SetNextItemWidth(16 * ImGui::GetFontSize());
     if (ImGui::BeginCombo("##drive", preview))
@@ -278,8 +413,9 @@ void MainWindow::ApplyStyle(float displayScale)
     }
 }
 
-MainWindow::Action MainWindow::Draw(RemovableDrives& drives, bool blocked)
+MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList& recordings, bool blocked)
 {
+    thumbnails_.BeginFrame(recordings.Loading() || recordings.Root().empty());
     Action action = Action::None;
     const auto* viewport = ImGui::GetMainViewport();
     // Keep room for all three tabs and the chart legend on high-DPI displays.
@@ -298,7 +434,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, bool blocked)
                 action = Action::Exit;
             ImGui::EndMenu();
         }
-        DrawDriveSelector(drives, strings_);
+        DrawDriveSelector(drives, recordings, strings_);
         if (ImGui::BeginMenu(strings_.Get("menu.settings")))
         {
             if (ImGui::MenuItem(strings_.Get("settings.title"), nullptr, false, drives.Selected() != nullptr))
@@ -327,18 +463,30 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, bool blocked)
     if (visible)
     {
         const ImVec2 end = {start.x + size.x, start.y + size.y};
-        const float split = end.x - std::max(18 * em, size.x * 0.22f);
+        float typeWidth = 0;
+        for (const auto* key : recordingTypes)
+            typeWidth = std::max(typeWidth, ImGui::CalcTextSize(strings_.Get(key)).x);
+        const float textWidth = std::max(ImGui::CalcTextSize("2000-00-00 00:00:00").x,
+                                         typeWidth + ImGui::CalcTextSize("  999.9 MiB").x);
+        const float rowWidth = textWidth + (previewWidth + 2.3f) * em + ImGui::GetStyle().ScrollbarSize;
+        const float split = end.x - std::max(size.x * 0.22f, rowWidth);
         const float statusY = end.y - 1.6f * em;
         const float chartY = statusY - std::max(8 * em, size.y * 0.16f);
         const float controlsY = chartY - 3.8f * em;
-        DrawVideo(start, {split, controlsY}, strings_);
+        const auto& items = TabItems(recordings.Items(), recordingTab_);
+        const auto* caption = selectedRow_ >= 0 && selectedRow_ < static_cast<int>(items.size())
+            ? items[selectedRow_].filename.c_str() : strings_.Get("viewer.noVideo");
+        DrawVideo(start, {split, controlsY}, caption);
         DrawPlayback({start.x, controlsY}, {split, chartY});
         DrawTelemetry({start.x, chartY}, {split, statusY}, strings_);
         ImGui::BeginDisabled(blocked);
-        DrawSidebar({split + 2, start.y}, {end.x, statusY}, strings_, recordingTab_, mapOpen_);
+        DrawSidebar({split + 2, start.y}, {end.x, statusY}, strings_, recordings,
+                    thumbnails_, recordingTab_, selectedRow_, mapOpen_);
         ImGui::EndDisabled();
 
-        DrawStatus({start.x, statusY}, end, drives, strings_);
+        const char* source = recordings.Root().empty()
+            ? strings_.Get(drives.Items().empty() ? "drive.none" : "drive.choose") : recordings.Root().c_str();
+        DrawStatus({start.x, statusY}, end, source, strings_);
     }
     ImGui::End();
     ImGui::PopStyleVar();
