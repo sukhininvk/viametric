@@ -37,7 +37,7 @@ void MainPresenter::PresentSettings()
 {
     if (!drives_.Selected())
         settingsError_ = SettingsError::CardRemoved;
-    const auto action = view_.DrawSettingsDialog(*draft_, settingsError_);
+    const auto action = view_.DrawSettingsDialog(*draft_, settingsError_, settingsFile_.FirmwareVersion().c_str());
     if (action == MainWindow::Action::CancelSettings)
         CancelSettings();
     else if (action == MainWindow::Action::SaveSettings)

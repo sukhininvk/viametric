@@ -52,3 +52,5 @@
     "error.imgui": "Failed to initialize ImGui.",
     "error.font": "Could not load the interface font."
 }
+    "settings.firmware": "Dashcam firmware version",
+    "settings.unknown": "Unknown",

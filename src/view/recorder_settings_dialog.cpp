@@ -57,7 +57,7 @@ void Level(const Localization& strings, const char* title, int& value, int minim
     ImGui::PopID();
 }
 
-void DrawTabs(const Localization& strings, RecorderSettings& s)
+void DrawTabs(const Localization& strings, RecorderSettings& s, const char* firmwareVersion)
 {
     if (!ImGui::BeginTabBar("##settings"))
         return;
@@ -101,6 +101,8 @@ void DrawTabs(const Localization& strings, RecorderSettings& s)
         {
             Level(strings, "settings.notifications", s.notificationVolume, 0);
             Level(strings, "settings.playback", s.playbackVolume, 0);
+            ImGui::SeparatorText(strings.Get("settings.firmware"));
+            ImGui::TextUnformatted(*firmwareVersion ? firmwareVersion : strings.Get("settings.unknown"));
         }
         ImGui::EndChild();
         ImGui::EndTabItem();
@@ -117,14 +119,15 @@ const char* ErrorKey(SettingsError error)
     case SettingsError::Changed: return "settings.error.changed";
     case SettingsError::CardRemoved: return "settings.error.removed";
     case SettingsError::Write: return "settings.error.write";
+    case SettingsError::Cleanup: return "settings.error.cleanup";
     case SettingsError::None: return "";
     }
-    case SettingsError::Cleanup: return "settings.error.cleanup";
     return "";
 }
 } // namespace
 
-MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, SettingsError error)
+MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, SettingsError error,
+                                                 const char* firmwareVersion)
 {
     if (ImGui::IsKeyPressed(ImGuiKey_Escape))
         return Action::CancelSettings;
@@ -154,7 +157,7 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
         }
         const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + 2;
         if (ImGui::BeginChild("##content", {0, -footer}) && editable)
-            DrawTabs(strings_, settings);
+            DrawTabs(strings_, settings, firmwareVersion);
         ImGui::EndChild();
         ImGui::Separator();
         const float width = 7.5f * em;

@@ -22,7 +22,7 @@ public:
     explicit MainWindow(const Localization& strings) : strings_(strings) {}
     static void ApplyStyle(float displayScale);
     Action Draw(RemovableDrives& drives, bool blocked);
-    Action DrawSettingsDialog(RecorderSettings& settings, SettingsError error);
+    Action DrawSettingsDialog(RecorderSettings& settings, SettingsError error, const char* firmwareVersion);
 
 private:
     const Localization& strings_;
