@@ -150,7 +150,12 @@ struct FrameRenderer
     {
         const bool resized = event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED &&
                              event->window.data1 > 0 && event->window.data2 > 0;
+#if defined(SDL_PLATFORM_WINDOWS)
+        // SDL's Win32 timer also fires during title-bar drags. Pixel size events cover actual resizes.
+        constexpr bool liveExpose = false;
+#else
         const bool liveExpose = event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1;
+#endif
         if ((!resized && !liveExpose) || !SDL_IsMainThread())
             return true;
 
