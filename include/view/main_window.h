@@ -26,5 +26,7 @@ public:
 
 private:
     const Localization& strings_;
+    int recordingTab_ = 0;
+    bool mapOpen_ = false;
 };
 } // namespace viametric
