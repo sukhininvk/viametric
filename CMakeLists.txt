@@ -24,6 +24,7 @@ add_executable(viametric WIN32
     src/application.cpp
     src/localization.cpp
     src/model/recorder_settings.cpp
+    src/model/recordings.cpp
     src/model/removable_drives.cpp
     src/presenter/main_presenter.cpp
     src/view/main_window.cpp
@@ -66,6 +67,11 @@ if(BUILD_TESTING)
     target_compile_features(recorder_settings_test PRIVATE cxx_std_20)
     target_include_directories(recorder_settings_test PRIVATE include)
     add_test(NAME recorder_settings COMMAND recorder_settings_test)
+
+    add_executable(recordings_test tests/recordings_test.cpp src/model/recordings.cpp)
+    target_compile_features(recordings_test PRIVATE cxx_std_20)
+    target_include_directories(recordings_test PRIVATE include)
+    add_test(NAME recordings COMMAND recordings_test)
 endif()
 
 if(WIN32)
