@@ -1,6 +1,9 @@
 #pragma once
 
 #include "view/thumbnail_cache.h"
+#include "view/video_player.h"
+
+#include <future>
 
 namespace viametric
 {
@@ -22,16 +25,23 @@ public:
         Exit
     };
 
-    MainWindow(const Localization& strings, SDL_Renderer* renderer) : strings_(strings), thumbnails_(renderer) {}
+    MainWindow(const Localization& strings, SDL_Renderer* renderer)
+        : strings_(strings), renderer_(renderer), thumbnails_(renderer), player_(renderer) {}
     static void ApplyStyle(float displayScale);
+    void PausePlayback() { player_.Pause(); }
     Action Draw(RemovableDrives& drives, const RecordingList& recordings, bool blocked);
     Action DrawSettingsDialog(RecorderSettings& settings, SettingsError error, const char* firmwareVersion);
 
 private:
     const Localization& strings_;
+    SDL_Renderer* renderer_;
     ThumbnailCache thumbnails_;
+    VideoPlayer player_;
+    std::future<bool> saving_;
     int recordingTab_ = 0;
     int selectedRow_ = -1;
+    bool revealSelection_ = false;
+    bool autoplay_ = true;
     bool mapOpen_ = false;
 };
 } // namespace viametric

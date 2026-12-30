@@ -183,6 +183,8 @@ bool Application::Initialize()
 {
     if (!SDL_Init(SDL_INIT_VIDEO))
         return false;
+    // A machine without an audio device can still play the video.
+    SDL_InitSubSystem(SDL_INIT_AUDIO);
 
     const char* basePath = SDL_GetBasePath();
     if (!basePath)
@@ -246,6 +248,7 @@ int Application::Run()
 
         if (SDL_GetWindowFlags(frame.window) & SDL_WINDOW_MINIMIZED)
         {
+            view.PausePlayback();
             SDL_WaitEventTimeout(nullptr, 100);
             continue;
         }
