@@ -119,6 +119,7 @@ const char* ErrorKey(SettingsError error)
     case SettingsError::Write: return "settings.error.write";
     case SettingsError::None: return "";
     }
+    case SettingsError::Cleanup: return "settings.error.cleanup";
     return "";
 }
 } // namespace

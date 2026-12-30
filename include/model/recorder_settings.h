@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <string>
 
 namespace viametric
 {
@@ -31,7 +32,8 @@ enum class SettingsError
     Invalid,
     Changed,
     CardRemoved,
-    Write
+    Write,
+    Cleanup
 };
 
 class RecorderSettingsFile
@@ -39,10 +41,13 @@ class RecorderSettingsFile
 public:
     SettingsError Load(const std::filesystem::path& root, RecorderSettings& settings);
     SettingsError Save(const RecorderSettings& settings);
+    const std::string& FirmwareVersion() const { return firmwareVersion_; }
 
 private:
+    enum class Source { Defaults, Bin, Old };
     std::filesystem::path path_;
-    bool creating_ = false;
+    Source source_ = Source::Defaults;
+    std::string firmwareVersion_;
     std::array<std::uint8_t, 256> original_{};
 };
 } // namespace viametric
