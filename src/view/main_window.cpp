@@ -430,6 +430,13 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         ImGui::BeginDisabled(blocked);
         if (ImGui::BeginMenu(strings_.Get("menu.file")))
         {
+            ImGui::BeginDisabled();
+            ImGui::MenuItem(strings_.Get("menu.selectFolder"));
+            ImGui::MenuItem(strings_.Get("menu.exportKmzKml"));
+            ImGui::MenuItem(strings_.Get("menu.deleteSelected"));
+            ImGui::MenuItem(strings_.Get("menu.toggleProtection"));
+            ImGui::MenuItem(strings_.Get("menu.backup"));
+            ImGui::EndDisabled();
             if (ImGui::MenuItem(strings_.Get("menu.exit")))
                 action = Action::Exit;
             ImGui::EndMenu();

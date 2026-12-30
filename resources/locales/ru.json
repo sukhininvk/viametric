@@ -1,7 +1,12 @@
 {
     "app.title": "Viametric",
     "menu.file": "Файл",
-    "menu.exit": "Выход",
+    "menu.selectFolder": "Выбрать папку (S)",
+    "menu.exportKmzKml": "Экспорт в KMZ/KML (E)",
+    "menu.deleteSelected": "Удалить выбранные файлы (D)",
+    "menu.toggleProtection": "Установить / снять защиту (P)",
+    "menu.backup": "Резервное копирование (B)",
+    "menu.exit": "Выход (X)",
     "menu.settings": "Настройки",
     "viewer.noVideo": "Запись не выбрана",
     "viewer.files": "Файлы",
