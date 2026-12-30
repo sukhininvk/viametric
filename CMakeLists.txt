@@ -19,6 +19,12 @@ endif()
 
 include(cmake/Dependencies.cmake)
 
+add_library(viametric_player STATIC src/view/video_player.cpp src/model/telemetry.cpp)
+target_compile_features(viametric_player PUBLIC cxx_std_20)
+target_include_directories(viametric_player PUBLIC include)
+target_link_libraries(viametric_player PUBLIC SDL3::SDL3 FFmpeg::avcodec FFmpeg::avformat
+    FFmpeg::avutil FFmpeg::swscale FFmpeg::swresample)
+
 add_executable(viametric WIN32
     src/main.cpp
     src/application.cpp
@@ -45,17 +51,12 @@ add_custom_target(viametric_resources
 add_dependencies(viametric viametric_resources)
 
 target_link_libraries(viametric PRIVATE
-    SDL3::SDL3
+    viametric_player
     ImGui::ImGui
     CURL::libcurl
     SQLite::SQLite3
     nlohmann_json::nlohmann_json
     stb::stb
-    FFmpeg::avcodec
-    FFmpeg::avformat
-    FFmpeg::avutil
-    FFmpeg::swscale
-    FFmpeg::swresample
 )
 
 if(APPLE)
@@ -78,10 +79,14 @@ if(BUILD_TESTING)
     target_compile_features(telemetry_test PRIVATE cxx_std_20)
     target_include_directories(telemetry_test PRIVATE include)
     add_test(NAME telemetry COMMAND telemetry_test)
+
+    add_executable(video_player_test tests/video_player_test.cpp)
+    target_link_libraries(video_player_test PRIVATE viametric_player)
+    add_test(NAME video_player COMMAND video_player_test)
 endif()
 
 if(WIN32)
-    add_custom_command(TARGET viametric POST_BUILD
+    add_custom_command(TARGET viametric_player POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             $<TARGET_RUNTIME_DLLS:viametric> $<TARGET_FILE_DIR:viametric>
         COMMAND_EXPAND_LISTS VERBATIM)
