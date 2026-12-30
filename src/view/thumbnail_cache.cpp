@@ -1,12 +1,7 @@
 #include "view/thumbnail_cache.h"
 #include "model/recordings.h"
 
-extern "C"
-{
-#include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
-#include <libswscale/swscale.h>
-}
+#include "video_frame.h"
 
 #include <algorithm>
 #include <chrono>
@@ -16,35 +11,13 @@ namespace viametric
 {
 namespace
 {
-using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
-
-template<auto Free, typename T>
-auto Own(T* resource)
-{
-    auto release = [](T* value) { Free(&value); };
-    return std::unique_ptr<T, decltype(release)>(resource, release);
-}
+using video::Surface;
+using video::Own;
 
 SDL_Point PreviewSize(int width, int height)
 {
     const double scale = std::min(192.0 / width, 108.0 / height);
     return {std::max(1, int(width * scale)), std::max(1, int(height * scale))};
-}
-
-Surface ScaleFrame(const AVFrame& frame)
-{
-    const auto size = PreviewSize(frame.width, frame.height);
-    Surface image(SDL_CreateSurface(size.x, size.y, SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
-    auto scaler = Own<sws_free_context>(sws_getContext(frame.width, frame.height,
-        static_cast<AVPixelFormat>(frame.format), size.x, size.y, AV_PIX_FMT_RGBA,
-        SWS_BILINEAR, nullptr, nullptr, nullptr));
-    if (!image || !scaler)
-        return {nullptr, SDL_DestroySurface};
-    uint8_t* pixels[4] = {static_cast<uint8_t*>(image->pixels)};
-    int stride[4] = {image->pitch};
-    if (sws_scale(scaler.get(), frame.data, frame.linesize, 0, frame.height, pixels, stride) != size.y)
-        image.reset();
-    return image;
 }
 
 Surface Decode(const std::string& path, bool photo)
@@ -84,11 +57,11 @@ Surface Decode(const std::string& path, bool photo)
     {
         if (packet->stream_index == stream && avcodec_send_packet(decoder.get(), packet.get()) >= 0 &&
             avcodec_receive_frame(decoder.get(), frame.get()) == 0)
-            return ScaleFrame(*frame);
+            return video::ScaleFrame(*frame, PreviewSize(frame->width, frame->height));
         av_packet_unref(packet.get());
     }
     if (avcodec_send_packet(decoder.get(), nullptr) >= 0 && avcodec_receive_frame(decoder.get(), frame.get()) == 0)
-        return ScaleFrame(*frame);
+        return video::ScaleFrame(*frame, PreviewSize(frame->width, frame->height));
     return empty;
 }
 } // namespace
