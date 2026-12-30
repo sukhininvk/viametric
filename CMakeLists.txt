@@ -73,6 +73,11 @@ if(BUILD_TESTING)
     target_compile_features(recordings_test PRIVATE cxx_std_20)
     target_include_directories(recordings_test PRIVATE include)
     add_test(NAME recordings COMMAND recordings_test)
+
+    add_executable(telemetry_test tests/telemetry_test.cpp src/model/telemetry.cpp)
+    target_compile_features(telemetry_test PRIVATE cxx_std_20)
+    target_include_directories(telemetry_test PRIVATE include)
+    add_test(NAME telemetry COMMAND telemetry_test)
 endif()
 
 if(WIN32)
