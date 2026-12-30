@@ -44,6 +44,7 @@
     "viewer.map": "Карта",
     "viewer.noRoute": "Нет маршрута",
     "viewer.noGps": "Нет данных GPS",
+    "viewer.gps": "GPS доступен",
     "viewer.longitudinal": "Вперёд / назад",
     "viewer.lateral": "Влево / вправо",
     "viewer.vertical": "Вверх / вниз",

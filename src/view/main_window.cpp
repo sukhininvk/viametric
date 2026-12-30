@@ -2,6 +2,7 @@
 #include "localization.h"
 #include "model/recordings.h"
 #include "model/removable_drives.h"
+#include "model/telemetry.h"
 
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_filesystem.h>
@@ -309,37 +310,108 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     return action;
 }
 
-void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings)
+constexpr ImU32 axisColors[] = {IM_COL32(89, 221, 229, 255), IM_COL32(140, 162, 255, 255),
+                                IM_COL32(255, 145, 120, 255)};
+
+void DrawTraces(ImVec2 start, ImVec2 end, const Telemetry& data, double duration, double position, float range)
+{
+    auto* draw = ImGui::GetWindowDrawList();
+    const auto xAt = [&](double seconds) { return start.x + float(seconds / duration) * (end.x - start.x); };
+    const auto yAt = [&](float g) {
+        return (start.y + end.y - std::clamp(g / range, -1.f, 1.f) * (end.y - start.y)) / 2;
+    };
+    draw->PushClipRect(start, end, true);
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        size_t index = 0;
+        for (const auto& block : data.blocks)
+        {
+            if (index >= duration * Telemetry::samplesPerSecond)
+                break;
+            for (const auto& sample : block.samples)
+            {
+                const double seconds = double(index++) / Telemetry::samplesPerSecond;
+                if (!sample)
+                {
+                    draw->PathStroke(axisColors[axis], 1.4f);
+                    continue;
+                }
+                const ImVec2 point{xAt(seconds), yAt((*sample)[axis])};
+                draw->PathLineTo(point);
+                // Keep each stroke within the 16-bit draw index range.
+                if (index % 1200 == 0)
+                {
+                    draw->PathStroke(axisColors[axis], 1.4f);
+                    draw->PathLineTo(point);
+                }
+            }
+        }
+        draw->PathStroke(axisColors[axis], 1.4f);
+    }
+    draw->PopClipRect();
+    const float cursor = xAt(position);
+    draw->AddLine({cursor, start.y}, {cursor, end.y}, IM_COL32_WHITE, 1.5f);
+    if (const auto current = data.AccelerationAt(position))
+        for (int i = 0; i < 3; ++i)
+            draw->AddCircleFilled({cursor, yAt((*current)[i])}, 0.22f * ImGui::GetFontSize(), axisColors[i]);
+}
+
+bool DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoPlayer& player)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float split = end.x - 8 * em;
+    const float left = start.x + 3.5f * em;
+    const float right = split - em;
+    const float top = start.y + 2.5f * em;
+    const float bottom = end.y - em;
+    const auto data = player.GetTelemetry();
+    const double duration = player.Duration();
+    const bool available = data && !data->blocks.empty() && duration > 0;
+    if (available)
+    {
+        ImGui::SetCursorScreenPos({left, top});
+        if (ImGui::InvisibleButton("##chart", {right - left, bottom - top}))
+            player.Seek(duration * std::clamp((ImGui::GetMousePos().x - left) / (right - left), 0.0f, 1.0f));
+        if (ImGui::IsItemHovered())
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    // At EOF the last video frame remains visible.
+    const double time = std::min(player.Position(), duration - 1e-6);
+    const auto speed = available ? data->SpeedAt(time) : std::nullopt;
+    const auto current = available ? data->AccelerationAt(time) : std::nullopt;
     draw->AddRectFilled(start, end, toolbar);
     draw->AddLine({split, start.y}, {split, end.y}, divider);
     const float speedX = (split + end.x) / 2;
     CenterText(speedX, start.y + 1.15f * em, strings.Get("viewer.speed"));
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 2.5f);
-    CenterText(speedX, (start.y + end.y) / 2, "0", IM_COL32_WHITE);
+    CenterText(speedX, (start.y + end.y) / 2, speed ? std::to_string(*speed).c_str() : "--",
+               speed ? IM_COL32_WHITE : muted);
     ImGui::PopFont();
     CenterText(speedX, end.y - 1.2f * em, strings.Get("viewer.kmh"));
 
-    const float left = start.x + 3.5f * em;
-    const float right = split - em;
-    const float top = start.y + 2.5f * em;
-    const float bottom = end.y - em;
     const float legendY = start.y + 1.15f * em;
     const char* axes[] = {"viewer.longitudinal", "viewer.lateral", "viewer.vertical"};
-    const ImU32 colors[] = {IM_COL32(89, 221, 229, 255), IM_COL32(140, 162, 255, 255),
-                            IM_COL32(255, 145, 120, 255)};
     CenterText(start.x + 2 * em, legendY, "G");
-    float x = left;
+    const char* shortLabels[] = {"X", "Y", "Z"};
+    const float column = (right - left) / 3;
+    const float valueWidth = ImGui::CalcTextSize(" -0.000").x;
+    const bool compact = std::any_of(std::begin(axes), std::end(axes), [&](const char* key) {
+        return 2 * em + ImGui::CalcTextSize(strings.Get(key)).x + valueWidth > column;
+    });
     for (int i = 0; i < 3; ++i)
     {
-        const char* label = strings.Get(axes[i]);
-        draw->AddLine({x, legendY}, {x + em, legendY}, colors[i], 2);
+        float x = left + i * column;
+        const char* label = compact ? shortLabels[i] : strings.Get(axes[i]);
+        draw->AddLine({x, legendY}, {x + em, legendY}, axisColors[i], 2);
         x += 1.4f * em;
-        draw->AddText({x, legendY - em / 2}, colors[i], label);
-        x += ImGui::CalcTextSize(label).x + 1.5f * em;
+        draw->AddText({x, legendY - em / 2}, axisColors[i], label);
+        if (current)
+        {
+            char value[16];
+            std::snprintf(value, sizeof(value), "%.3f", (*current)[i]);
+            draw->AddText({x + ImGui::CalcTextSize(label).x + 0.5f * em, legendY - em / 2}, IM_COL32_WHITE, value);
+        }
     }
     const ImU32 grid = IM_COL32(78, 85, 93, 255);
     draw->AddRectFilled({left, top}, {right, bottom}, panel);
@@ -348,13 +420,18 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings)
         const float tick = left + (right - left) * i / 10;
         draw->AddLine({tick, top}, {tick, bottom}, grid);
     }
-    const char* ticks[] = {"3", "1.5", "0", "-1.5", "-3"};
+    const float range = available && data->peakG <= 1.5f ? 1.5f : 3.0f;
     for (int i = 0; i <= 4; ++i)
     {
         const float y = top + (bottom - top) * i / 4;
-        CenterText(start.x + 2 * em, y, ticks[i]);
+        char tick[12];
+        std::snprintf(tick, sizeof(tick), "%g", (2 - i) * range / 2);
+        CenterText(start.x + 1.75f * em, y, tick);
         draw->AddLine({left, y}, {right, y}, i == 2 ? muted : grid);
     }
+    if (available)
+        DrawTraces({left, top}, {right, bottom}, *data, duration, time, range);
+    return speed.has_value();
 }
 
 void DrawMapIcon(float x, float y, float size, ImU32 color)
@@ -560,11 +637,11 @@ void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const Re
         mapOpen = !mapOpen;
 }
 
-void DrawStatus(ImVec2 start, ImVec2 end, const char* source, const Localization& strings)
+void DrawStatus(ImVec2 start, ImVec2 end, const char* source, const Localization& strings, bool hasGps)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
-    const char* gps = strings.Get("viewer.noGps");
+    const char* gps = strings.Get(hasGps ? "viewer.gps" : "viewer.noGps");
     const float gpsX = end.x - em - ImGui::CalcTextSize(gps).x;
     draw->AddRectFilled({start.x, start.y + 1}, end, panel);
     draw->PushClipRect(start, {gpsX - em, end.y}, true);
@@ -736,12 +813,12 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const char* caption = player_.Failed() ? strings_.Get("player.error") :
             selectedRow_ >= 0 ? items[selectedRow_].filename.c_str() : strings_.Get("viewer.noVideo");
         DrawVideo(start, {split, controlsY}, player_, caption);
-        DrawTelemetry({start.x, chartY}, {split, statusY}, strings_);
+        const bool hasGps = DrawTelemetry({start.x, chartY}, {split, statusY}, strings_, player_);
         ImGui::EndDisabled();
 
         const char* source = recordings.Root().empty()
             ? strings_.Get(drives.Items().empty() ? "drive.none" : "drive.choose") : recordings.Root().c_str();
-        DrawStatus({start.x, statusY}, end, source, strings_);
+        DrawStatus({start.x, statusY}, end, source, strings_, hasGps);
     }
     ImGui::End();
     ImGui::PopStyleVar();

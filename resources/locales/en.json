@@ -44,6 +44,7 @@
     "viewer.map": "Map",
     "viewer.noRoute": "No route available",
     "viewer.noGps": "No GPS data",
+    "viewer.gps": "GPS available",
     "viewer.longitudinal": "Forward / back",
     "viewer.lateral": "Left / right",
     "viewer.vertical": "Up / down",
