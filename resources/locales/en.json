@@ -1,7 +1,7 @@
 {
     "app.title": "Viametric",
     "menu.file": "File",
-    "menu.selectFolder": "Select folder (S)",
+    "menu.selectFolder": "Select folder",
     "menu.exportKmzKml": "Export to KMZ/KML (E)",
     "menu.deleteSelected": "Delete selected files (D)",
     "menu.toggleProtection": "Protect / unprotect (P)",

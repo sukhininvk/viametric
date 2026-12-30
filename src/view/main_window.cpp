@@ -6,6 +6,7 @@
 
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_log.h>
 #include <SDL3/SDL_messagebox.h>
 #include <imgui.h>
 
@@ -650,7 +651,22 @@ void DrawStatus(ImVec2 start, ImVec2 end, const char* source, const Localization
     draw->AddText({gpsX, start.y + 0.3f * em}, muted, gps);
 }
 
-void DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings)
+std::future<std::string> SelectFolder(SDL_Window* window)
+{
+    // SDL may call back on another thread, even after the view is gone.
+    using Selection = std::promise<std::string>;
+    auto selection = std::make_unique<Selection>();
+    auto result = selection->get_future();
+    SDL_ShowOpenFolderDialog([](void* data, const char* const* files, int) {
+        std::unique_ptr<Selection> selection(static_cast<Selection*>(data));
+        if (!files)
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot open folder dialog: %s", SDL_GetError());
+        selection->set_value(files && files[0] ? files[0] : "");
+    }, selection.release(), window, nullptr, false);
+    return result;
+}
+
+bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings)
 {
     const auto* selected = drives.Selected();
     const bool empty = drives.Items().empty();
@@ -661,7 +677,7 @@ void DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     ImGui::Separator();
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(strings.Get(folder ? "recordings.folder" : "drive.title"));
-    ImGui::BeginDisabled(empty);
+    bool selectFolder = false;
     ImGui::SetNextItemWidth(16 * ImGui::GetFontSize());
     if (ImGui::BeginCombo("##drive", preview))
     {
@@ -675,11 +691,21 @@ void DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
                 ImGui::SetItemDefaultFocus();
             ImGui::PopID();
         }
+        if (!empty)
+            ImGui::Separator();
+        selectFolder = ImGui::Selectable(strings.Get("menu.selectFolder"));
         ImGui::EndCombo();
     }
-    ImGui::EndDisabled();
+    return selectFolder;
 }
 } // namespace
+
+std::string MainWindow::TakeSelectedFolder()
+{
+    if (folderSelection_.valid() && folderSelection_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        return folderSelection_.get();
+    return {};
+}
 
 void MainWindow::ApplyStyle(float displayScale)
 {
@@ -719,11 +745,12 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
     ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(24, 59, 85, 255));
     if (ImGui::BeginMainMenuBar())
     {
-        ImGui::BeginDisabled(blocked);
+        ImGui::BeginDisabled(blocked || folderSelection_.valid());
+        bool selectFolder = false;
         if (ImGui::BeginMenu(strings_.Get("menu.file")))
         {
+            selectFolder = ImGui::MenuItem(strings_.Get("menu.selectFolder"));
             ImGui::BeginDisabled();
-            ImGui::MenuItem(strings_.Get("menu.selectFolder"));
             ImGui::MenuItem(strings_.Get("menu.exportKmzKml"));
             ImGui::MenuItem(strings_.Get("menu.deleteSelected"));
             ImGui::MenuItem(strings_.Get("menu.toggleProtection"));
@@ -733,7 +760,8 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
                 action = Action::Exit;
             ImGui::EndMenu();
         }
-        DrawDriveSelector(drives, recordings, strings_);
+        if (DrawDriveSelector(drives, recordings, strings_) || selectFolder)
+            folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
         if (ImGui::BeginMenu(strings_.Get("menu.settings")))
         {
             if (ImGui::MenuItem(strings_.Get("settings.title"), nullptr, false, drives.Selected() != nullptr))

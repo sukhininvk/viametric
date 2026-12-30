@@ -29,6 +29,8 @@ void MainPresenter::OpenFolder(const std::string& path)
 void MainPresenter::Present()
 {
     RefreshDrives();
+    if (auto path = view_.TakeSelectedFolder(); !path.empty())
+        OpenFolder(path);
     const auto* selected = drives_.Selected();
     if (selected)
         folder_.clear();
