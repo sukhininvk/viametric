@@ -11,9 +11,24 @@ namespace viametric
 {
 using Acceleration = std::array<float, 3>;
 
+struct GpsPosition
+{
+    double latitude;
+    double longitude;
+    bool operator==(const GpsPosition&) const = default;
+};
+
+struct MapFix
+{
+    GpsPosition position;
+    std::optional<double> courseDegrees; // Clockwise from north.
+};
+
 struct TelemetryBlock
 {
     static constexpr int sampleCount = 5;
+    std::optional<GpsPosition> position;
+    std::optional<double> courseDegrees;
     std::optional<int> speedKmh;
     std::array<std::optional<Acceleration>, sampleCount> samples;
 };
@@ -27,6 +42,9 @@ struct Telemetry
     std::vector<TelemetryBlock> blocks;
 
     std::optional<int> SpeedAt(double seconds) const;
+    std::optional<GpsPosition> PositionAt(double seconds) const;
+    std::optional<MapFix> InterpolatedFixAt(double seconds) const;
+    std::optional<GpsPosition> InterpolatedPositionAt(double seconds) const;
     std::optional<Acceleration> AccelerationAt(double seconds) const;
 };
 
