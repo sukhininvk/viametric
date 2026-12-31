@@ -305,8 +305,11 @@ int Application::Run()
         }
         if (mapWindow && !view.MapDetached())
             dockMap();
-        if (mapWindow && !(SDL_GetWindowFlags(mapWindow->window) & SDL_WINDOW_MINIMIZED))
-            mapWindow->Draw(minimized && !dialog);
+        const bool mapVisible = mapWindow && !(SDL_GetWindowFlags(mapWindow->window) & SDL_WINDOW_MINIMIZED);
+        // The player and detached map have separate swap chains. Syncing only
+        // the player still allows tearing when the map presents a new frame.
+        if (mapVisible)
+            mapWindow->Draw(true);
         if (presenter.SettingsOpen() && !dialog)
         {
             dialog.emplace().present = [&] { presenter.PresentSettings(); };
@@ -327,7 +330,7 @@ int Application::Run()
         }
 
         const Uint64 elapsed = SDL_GetTicks() - start;
-        const bool vsync = dialog ? dialog->vsync : minimized ? mapWindow && mapWindow->vsync : frame.vsync;
+        const bool vsync = (mapVisible && mapWindow->vsync) || (dialog ? dialog->vsync : !minimized && frame.vsync);
         if (!vsync && elapsed < 16)
             SDL_Delay(static_cast<Uint32>(16 - elapsed));
     }
