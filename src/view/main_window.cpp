@@ -377,13 +377,13 @@ void DrawTraces(ImVec2 start, ImVec2 end, const Telemetry& data, double duration
             draw->AddCircleFilled({cursor, yAt((*current)[i])}, 0.22f * ImGui::GetFontSize(), theme::axis[i]);
 }
 
-void DrawTelemetry(ImVec2 start, ImVec2 end, float gap, const Localization& strings, VideoPlayer& player)
+void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoPlayer& player)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float split = end.x - 8 * em;
     const float left = start.x + 3.5f * em;
-    const float right = split - gap - em;
+    const float right = split - em;
     const float top = start.y + 2.5f * em;
     const float bottom = end.y - em;
     const auto data = player.GetTelemetry();
@@ -401,8 +401,7 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, float gap, const Localization& stri
     const double time = std::min(player.Position(), duration - 1e-6);
     const auto speed = available ? data->SpeedAt(time) : std::nullopt;
     const auto current = available ? data->AccelerationAt(time) : std::nullopt;
-    DrawPanel(start, {split - gap, end.y}, theme::toolbar);
-    DrawPanel({split, start.y}, end, theme::toolbar);
+    DrawPanel(start, end, theme::toolbar);
     const float speedX = (split + end.x) / 2;
     CenterText(speedX, start.y + 1.15f * em, strings.Get("viewer.speed"));
     ImGui::PushFont(nullptr, em * theme::speedScale / ImGui::GetStyle().FontScaleDpi);
@@ -721,18 +720,27 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     const char* preview = selected ? selected->displayName.c_str() : folder ? recordings.Root().c_str()
                                    : strings.Get(empty ? "drive.none" : "drive.choose");
 
-    ImGui::Separator();
     if (folder)
     {
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(strings.Get("recordings.folder"));
     }
-    bool selectFolder = false;
-    // Leave room for Settings and a strip to drag the window on high-DPI displays.
+    // Match the height of the menu highlights and keep space to drag the window.
+    const auto& style = ImGui::GetStyle();
     const float em = ImGui::GetFontSize();
-    const float remaining = menuRight - ImGui::GetCursorScreenPos().x - ImGui::CalcTextSize(strings.Get("menu.settings")).x
-                            - 3 * ImGui::GetStyle().ItemSpacing.x - 2 * em;
-    ImGui::SetNextItemWidth(std::clamp(remaining, 4 * em, 16 * em));
+    const float pad = style.ItemSpacing.y / 2;
+    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - em - 2 * pad);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float remaining = menuRight - pos.x - style.ItemSpacing.x - 2 * em;
+    const float width = std::floor(std::clamp(remaining, 4 * em, 14.5f * em));
+    ImGui::SetNextItemWidth(width);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {std::round(0.65f * em), pad});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::menuField);
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::menuField);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, theme::menuHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::menuHover);
+    bool selectFolder = false;
     if (ImGui::BeginCombo("##drive", preview))
     {
         for (const auto& drive : drives.Items())
@@ -750,6 +758,12 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
         selectFolder = ImGui::Selectable(strings.Get("menu.selectFolder"));
         ImGui::EndCombo();
     }
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar(2);
+    const float bottom = pos.y + em + 2 * pad - 1;
+    ImGui::GetWindowDrawList()->AddLine({pos.x + style.FrameRounding, bottom},
+                                        {pos.x + width - style.FrameRounding, bottom},
+                                        ImGui::GetColorU32(theme::menuBottomEdge));
     return selectFolder;
 }
 } // namespace
@@ -776,17 +790,17 @@ bool MainWindow::DrawMap(ImVec2 start, ImVec2 end, float topInset)
 void MainWindow::DrawMapWindow()
 {
     auto& titleBar = ui::TitleBar::Current();
+    // Keep the top strip draggable without painting a caption over the map.
+    titleBar.height = titleBar.minimumHeight;
     const auto* viewport = ImGui::GetMainViewport();
-    bool tilesVisible = false;
     ui::PushFittedFont(20, 11);
     if (ui::BeginWindow("##mapWindow", viewport->Pos, viewport->Size, {}, ImGuiWindowFlags_NoScrollWithMouse))
     {
         const ImVec2 end{viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y};
-        tilesVisible = DrawMap(viewport->Pos, end, float(titleBar.minimumHeight));
+        titleBar.mapChanged = DrawMap(viewport->Pos, end, float(titleBar.height));
     }
     ImGui::End();
     ImGui::PopFont();
-    titleBar.DrawCaption(strings_.Get("viewer.map"), tilesVisible);
 }
 
 MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList& recordings, bool blocked)
@@ -811,10 +825,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
                 action = Action::Exit;
             ImGui::EndMenu();
         }
-        const float menuRight = ImGui::GetWindowWidth() - titleBar.ButtonsWidth();
-        if (DrawDriveSelector(drives, recordings, strings_, menuRight) || selectFolder)
-            folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
-        if (ImGui::BeginMenu(strings_.Get("menu.settings")))
+        if (ImGui::BeginMenu(strings_.Get("menu.edit")))
         {
             if (ImGui::MenuItem(strings_.Get("settings.title"), nullptr, false, drives.Selected() != nullptr))
                 action = Action::OpenSettings;
@@ -822,6 +833,9 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
                 ImGui::TextDisabled("%s", strings_.Get("settings.selectCard"));
             ImGui::EndMenu();
         }
+        const float menuRight = ImGui::GetWindowWidth() - titleBar.ButtonsWidth();
+        if (DrawDriveSelector(drives, recordings, strings_, menuRight) || selectFolder)
+            folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
         ImGui::EndDisabled();
         titleBar.EndMenuBar();
     }
@@ -888,7 +902,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
             selectedRow_ >= 0 ? items[selectedRow_].filename.c_str() : strings_.Get("viewer.noVideo");
         DrawVideo(start, {split, controlsY}, player_, caption);
         FramePanel(start, playerEnd);
-        DrawTelemetry({start.x, chartY}, {split, panelBottom}, gap, strings_, player_);
+        DrawTelemetry({start.x, chartY}, {split, panelBottom}, strings_, player_);
         if (mapPanel.contentY < panelBottom)
             DrawMap({sidebarX, mapPanel.contentY}, {end.x, panelBottom});
         FramePanel({sidebarX, mapPanel.top}, {end.x, panelBottom});

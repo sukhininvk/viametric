@@ -104,8 +104,12 @@ struct FrameRenderer
         const auto display = parent ? SDL_GetDisplayForWindow(parent) : SDL_GetPrimaryDisplay();
         const float scale = std::max(1.0f, SDL_GetDisplayContentScale(display));
         const SDL_Rect bounds = parent ? WindowBounds(parent, scale, kind) : SDL_Rect{0, 0, 1080, 640};
-        const auto flags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | (modal ? 0 : SDL_WINDOW_RESIZABLE);
-        const char* title = strings.Get(modal ? "settings.title" : kind == WindowKind::Map ? "viewer.map" : "app.title");
+        SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | (modal ? 0 : SDL_WINDOW_RESIZABLE);
+#ifdef SDL_PLATFORM_WINDOWS
+        // The opaque Direct3D swap chain would cover the extended DWM frame.
+        flags |= SDL_WINDOW_TRANSPARENT;
+#endif
+        const char* title = kind == WindowKind::Map ? "" : strings.Get(modal ? "settings.title" : "app.title");
         if (!SDL_CreateWindowAndRenderer(title, bounds.w, bounds.h, flags, &window, &renderer))
             return false;
         if (modal && (!SDL_SetWindowParent(window, parent) || !SDL_SetWindowModal(window, true)))
@@ -116,7 +120,7 @@ struct FrameRenderer
             SDL_SetWindowMinimumSize(window, 320, 240);
         if (kind == WindowKind::Player)
             SDL_SetWindowMinimumSize(window, bounds.w, bounds.h);
-        titleBar.Attach(window);
+        titleBar.Attach(window, kind == WindowKind::Map);
 
         context = ImGui::CreateContext();
         ImGui::SetCurrentContext(context);
@@ -172,6 +176,7 @@ struct FrameRenderer
         SDL_SetRenderDrawColorFloat(renderer, bg.x, bg.y, bg.z, 1.0f);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+        titleBar.RevealButtons(renderer);
         SDL_RenderPresent(renderer);
         ImGui::SetCurrentContext(previous);
         drawing = false;

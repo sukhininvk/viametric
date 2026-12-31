@@ -96,7 +96,7 @@ if(BUILD_TESTING)
 endif()
 
 if(WIN32)
-    target_link_libraries(viametric PRIVATE comctl32)
+    target_link_libraries(viametric PRIVATE comctl32 dwmapi)
     add_custom_command(TARGET viametric_player POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             $<TARGET_RUNTIME_DLLS:viametric> $<TARGET_FILE_DIR:viametric>

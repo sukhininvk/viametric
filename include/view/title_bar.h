@@ -3,6 +3,8 @@
 #include <imgui.h>
 
 struct SDL_Window;
+struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace viametric::ui
 {
@@ -10,23 +12,22 @@ namespace viametric::ui
 struct TitleBar
 {
     static TitleBar& Current();
-    void Attach(SDL_Window* window);
+    void Attach(SDL_Window* window, bool mapWindow);
     bool BeginMenuBar();
     void EndMenuBar();
-    void DrawCaption(const char* title, bool lightBackground = false);
+    void DrawCaption(const char* title);
+    void RevealButtons(SDL_Renderer* renderer);
     bool BeginContent(const char* id, ImVec2 padding = {}, ImGuiWindowFlags flags = 0) const;
-    int ButtonsWidth() const { return 3 * buttonWidth; }
+    int ButtonsWidth() const { return buttonsWidth; }
 
     int minimumHeight = 0;
+    int topBorder = 0;
     int height = 0;
     int menuRight = 0;
-    int buttonWidth = 0;
-    int hovered = 0;
-    int pressed = 0;
-    bool resizable = false;
-    bool maximized = false;
-
-private:
-    void DrawButtons(ImDrawList* draw, bool lightBackground);
+    int buttonsWidth = 0;
+    bool transparentCaption = false;
+    bool mapChanged = true;
+    SDL_Texture* captionTexture = nullptr; // Owned by the window's SDL renderer.
+    ImVec2 hoveredCloseSize{};
 };
 } // namespace viametric::ui

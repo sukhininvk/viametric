@@ -182,6 +182,31 @@ void Label(ImVec2 pos, const char* text)
                         theme::mapOverlay, ImGui::GetStyle().FrameRounding);
     draw->AddText({pos.x + pad, pos.y + pad}, theme::text, text);
 }
+
+void DrawAttribution(ImVec2 end, float pad)
+{
+    constexpr const char* credit = "\xc2\xa9 OpenStreetMap contributors";
+    const auto text = ImGui::CalcTextSize(credit);
+    const ImVec2 size{text.x + 2 * pad, text.y + 2 * pad};
+    const ImVec2 pos{end.x - size.x, end.y - size.y};
+    ImGui::SetCursorScreenPos(pos);
+    if (ImGui::InvisibleButton("##osm", size))
+        SDL_OpenURL("https://www.openstreetmap.org/copyright");
+    if (ImGui::IsItemHovered())
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImVec2 origin{std::round(pos.x + pad), std::round(pos.y + pad)};
+    const float stroke = std::max(1.0f, std::round(ImGui::GetFontSize() / theme::fontSize));
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            if (x || y)
+                draw->AddText({origin.x + x * stroke, origin.y + y * stroke}, theme::mapCreditOutline, credit);
+
+    // A second pass strengthens antialiased strokes without widening the label.
+    draw->AddText(origin, theme::mapCredit, credit);
+    draw->AddText(origin, theme::mapCredit, credit);
+}
 } // namespace
 
 bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
@@ -194,9 +219,10 @@ bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
     const float em = ImGui::GetFontSize();
     const double tile = std::round(256 * em / 15);
     const auto current = data ? data->InterpolatedFixAt(seconds) : std::nullopt;
-    if (data && data != clip_.lock())
+    const bool newClip = data != clip_.lock();
+    clip_ = data;
+    if (data && newClip)
     {
-        clip_ = data;
         const auto first = std::find_if(data->blocks.begin(), data->blocks.end(),
                                         [](const auto& block) { return block.position.has_value(); });
         if (first != data->blocks.end())
@@ -257,19 +283,7 @@ bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         draw->AddCircleFilled(p, 0.18f * em, color);
     }
     ImGui::PopStyleColor(3);
-    constexpr const char* credit = "\xc2\xa9 OpenStreetMap contributors";
-    const auto text = ImGui::CalcTextSize(credit);
-    const ImVec2 creditSize{text.x + 0.5f * em, text.y + 0.5f * em};
-    const ImVec2 creditPos{end.x - creditSize.x, end.y - creditSize.y};
-    ImGui::SetCursorScreenPos(creditPos);
-    if (ImGui::InvisibleButton("##osm", creditSize))
-        SDL_OpenURL("https://www.openstreetmap.org/copyright");
-    if (ImGui::IsItemHovered())
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    const ImVec2 origin{creditPos.x + 0.25f * em, creditPos.y + 0.25f * em};
-    for (const ImVec2 offset : {ImVec2{-1, 0}, ImVec2{1, 0}, ImVec2{0, -1}, ImVec2{0, 1}})
-        draw->AddText({origin.x + offset.x, origin.y + offset.y}, theme::mapOverlay, credit);
-    draw->AddText(origin, theme::text, credit);
+    DrawAttribution(end, pad);
 
     ImGui::SetCursorScreenPos({start.x, start.y + topInset});
     ImGui::InvisibleButton("##map", {size.x, size.y - topInset});
@@ -351,6 +365,18 @@ bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         Label({start.x + pad, controlsY}, strings.Get(status));
     draw->ChannelsMerge();
     ImGui::PopClipRect();
-    return loaded;
+
+    // Pending tiles can change even with a stationary camera. Reuse the
+    // caption pixels only once the target level is completely loaded.
+    if (!ready || zoom_ != targetZoom_)
+    {
+        lastFrame_.reset();
+        return true;
+    }
+    const Frame frame{centerX_, centerY_, world, current ? std::optional{seconds} : std::nullopt,
+                      size.x, size.y, targetZoom_, bool(data)};
+    const bool changed = newClip || lastFrame_ != frame;
+    lastFrame_ = frame;
+    return changed;
 }
 } // namespace viametric
