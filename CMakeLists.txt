@@ -34,6 +34,7 @@ add_executable(viametric WIN32
     src/model/removable_drives.cpp
     src/presenter/main_presenter.cpp
     src/view/main_window.cpp
+    src/view/theme.cpp
     src/view/map_tiles.cpp
     src/view/map_view.cpp
     src/view/thumbnail_cache.cpp
@@ -67,6 +68,12 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(theme_test tests/theme_test.cpp src/view/theme.cpp)
+    target_compile_features(theme_test PRIVATE cxx_std_20)
+    target_include_directories(theme_test PRIVATE include)
+    target_link_libraries(theme_test PRIVATE ImGui::ImGui)
+    add_test(NAME theme COMMAND theme_test)
+
     add_executable(recorder_settings_test tests/recorder_settings_test.cpp src/model/recorder_settings.cpp)
     target_compile_features(recorder_settings_test PRIVATE cxx_std_20)
     target_include_directories(recorder_settings_test PRIVATE include)

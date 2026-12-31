@@ -1,4 +1,5 @@
 #include "view/main_window.h"
+#include "view/theme.h"
 #include "localization.h"
 #include "model/recordings.h"
 #include "model/removable_drives.h"
@@ -21,15 +22,10 @@ namespace viametric
 {
 namespace
 {
-constexpr ImU32 panel = IM_COL32(42, 46, 51, 255);
-constexpr ImU32 toolbar = IM_COL32(52, 57, 63, 255);
-constexpr ImU32 divider = IM_COL32(24, 27, 31, 255);
-constexpr ImU32 muted = IM_COL32(163, 172, 182, 255);
-constexpr ImU32 accent = IM_COL32(73, 170, 244, 255);
 constexpr const char* recordingTypes[] = {"recordings.normal", "recordings.manual", "recordings.event",
                                           "recordings.parking", "recordings.photo"};
 
-void CenterText(float x, float y, const char* text, ImU32 color = muted)
+void CenterText(float x, float y, const char* text, ImU32 color = theme::muted)
 {
     const ImVec2 size = ImGui::CalcTextSize(text);
     ImGui::GetWindowDrawList()->AddText({x - size.x / 2, y - size.y / 2}, color, text);
@@ -46,7 +42,7 @@ void TogglePlayback(VideoPlayer& player)
 void DrawVideo(ImVec2 start, ImVec2 end, VideoPlayer& player, const char* caption)
 {
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(start, end, IM_COL32(6, 8, 10, 255));
+    draw->AddRectFilled(start, end, theme::videoBackground);
     const float em = ImGui::GetFontSize();
     const float x = (start.x + end.x) / 2;
     if (auto* texture = player.Texture())
@@ -72,7 +68,7 @@ void DrawVideo(ImVec2 start, ImVec2 end, VideoPlayer& player, const char* captio
         return;
     }
     const float y = (start.y + end.y) / 2 - em;
-    const ImU32 outline = IM_COL32(92, 103, 115, 255);
+    const ImU32 outline = theme::videoPlaceholder;
     draw->AddRect({x - 1.6f * em, y - em}, {x + 1.6f * em, y + em}, outline, 0.25f * em, 2);
     draw->AddTriangleFilled({x - 0.3f * em, y - 0.5f * em}, {x + 0.5f * em, y},
                             {x - 0.3f * em, y + 0.5f * em}, outline);
@@ -119,9 +115,17 @@ std::future<bool> SaveSnapshot(SDL_Window* window, VideoPlayer::Surface image)
     return result;
 }
 
-void DrawTimeline(ImVec2 start, ImVec2 end, VideoPlayer& player)
+void DrawTrack(float left, float right, float y, float x, float radius, bool muted)
 {
     auto* draw = ImGui::GetWindowDrawList();
+    const float thickness = theme::trackThickness * ImGui::GetStyle().FontScaleDpi;
+    draw->AddLine({left, y}, {right, y}, theme::track, thickness);
+    draw->AddLine({left, y}, {x, y}, theme::accent, thickness);
+    draw->AddCircleFilled({x, y}, radius, muted ? theme::muted : theme::accent);
+}
+
+void DrawTimeline(ImVec2 start, ImVec2 end, VideoPlayer& player)
+{
     const float em = ImGui::GetFontSize();
     const float y = start.y + 0.8f * em;
     const float timeX = end.x - em - ImGui::CalcTextSize("00:00:00 / 00:00:00").x;
@@ -143,15 +147,13 @@ void DrawTimeline(ImVec2 start, ImVec2 end, VideoPlayer& player)
     const bool hover = ImGui::IsItemHovered() || drag;
     ImGui::EndDisabled();
     const float x = left + width * float(fraction);
-    draw->AddLine({left, y}, {left + width, y}, IM_COL32(90, 97, 105, 255), 3);
-    draw->AddLine({left, y}, {x, y}, accent, 3);
-    draw->AddCircleFilled({x, y}, em * (hover ? 0.4f : 0.3f), duration > 0 ? accent : muted);
+    DrawTrack(left, left + width, y, x, em * (hover ? 0.4f : 0.3f), duration <= 0);
     char time[64];
     const int now = int(fraction * duration);
     const int total = int(duration);
     std::snprintf(time, sizeof(time), "%02d:%02d:%02d / %02d:%02d:%02d",
                   now / 3600, now / 60 % 60, now % 60, total / 3600, total / 60 % 60, total % 60);
-    draw->AddText({timeX, y - em / 2}, muted, time);
+    ImGui::GetWindowDrawList()->AddText({timeX, y - em / 2}, theme::muted, time);
 }
 
 void DrawVolume(float left, float right, float y, const Localization& strings, VideoPlayer& player,
@@ -168,7 +170,7 @@ void DrawVolume(float left, float right, float y, const Localization& strings, V
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 2 * radius);
     for (auto color : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive,
                        ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive})
-        ImGui::PushStyleColor(color, IM_COL32(0, 0, 0, 0));
+        ImGui::PushStyleColor(color, IM_COL32_BLACK_TRANS);
     ImGui::SliderInt("##volume", &volume, 0, 100, "", ImGuiSliderFlags_NoInput);
     ImGui::PopStyleColor(5);
     ImGui::PopStyleVar();
@@ -179,15 +181,12 @@ void DrawVolume(float left, float right, float y, const Localization& strings, V
         player.SetVolume(volume);
     ImGui::SetItemTooltip("%s", strings.Get("player.volume"));
 
-    auto* draw = ImGui::GetWindowDrawList();
     const float x = left + (right - left) * player.Volume() / 100.0f;
     const bool highlight = hovered || ImGui::IsItemActive() || ImGui::IsItemFocused();
-    draw->AddLine({left, y}, {right, y}, IM_COL32(90, 97, 105, 255), 3);
-    draw->AddLine({left, y}, {x, y}, accent, 3);
-    draw->AddCircleFilled({x, y}, highlight ? 1.2f * radius : radius, player.Muted() ? muted : accent);
+    DrawTrack(left, right, y, x, highlight ? 1.2f * radius : radius, player.Muted());
     char label[8];
     std::snprintf(label, sizeof(label), "%d%%", player.Volume());
-    CenterText(right + 2 * em, y, label, highlight ? IM_COL32_WHITE : muted);
+    CenterText(right + 2 * em, y, label, highlight ? theme::text : theme::muted);
 }
 
 enum class PlaybackAction { None, Previous, Next, Snapshot };
@@ -198,9 +197,9 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float y = end.y - 1.1f * em;
-    draw->AddRectFilled(start, end, divider);
+    draw->AddRectFilled(start, end, theme::background);
     DrawTimeline(start, end, player);
-    draw->AddRectFilled({start.x, start.y + 1.6f * em}, {end.x, end.y - 1}, panel);
+    draw->AddRectFilled({start.x, start.y + 1.6f * em}, {end.x, end.y - 1}, theme::panel);
 
     PlaybackAction action = PlaybackAction::None;
     const float r = 0.4f * em;
@@ -214,8 +213,8 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
         const bool hovered = ImGui::IsItemHovered();
         if (hovered || ImGui::IsItemActive())
             draw->AddRectFilled(pos, {x + 1.2f * em, y + em}, ImGui::GetColorU32(
-                ImGui::IsItemActive() ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), 4);
-        color = !enabled ? IM_COL32(97, 106, 115, 255) : active ? accent : IM_COL32_WHITE;
+                ImGui::IsItemActive() ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), ImGui::GetStyle().FrameRounding);
+        color = !enabled ? theme::disabled : active ? theme::accent : theme::text;
         ImGui::SetItemTooltip("%s", strings.Get(tooltip ? tooltip : id));
         ImGui::EndDisabled();
         return clicked;
@@ -258,17 +257,17 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
         action = PlaybackAction::Snapshot;
     draw->AddRectFilled({x - 1.5f * r, y - r}, {x + 1.5f * r, y + r}, color, 2);
     draw->AddRectFilled({x - 0.7f * r, y - 1.3f * r}, {x + 0.7f * r, y}, color);
-    draw->AddCircleFilled({x, y}, 0.65f * r, panel);
+    draw->AddCircleFilled({x, y}, 0.65f * r, theme::panel);
 
     x += 3 * em;
     if (button("##autoplay", true, autoplay, autoplay ? "player.disableAutoplay" : "player.enableAutoplay"))
         autoplay = !autoplay;
     const float knob = x + (autoplay ? 0.48f : -0.48f) * em;
     draw->AddRectFilled({x - em, y - 0.52f * em}, {x + em, y + 0.52f * em},
-                        autoplay ? accent : IM_COL32(90, 97, 105, 255), 0.52f * em);
-    draw->AddCircleFilled({knob, y}, 0.43f * em, IM_COL32_WHITE);
+                        autoplay ? theme::accent : theme::track, 0.52f * em);
+    draw->AddCircleFilled({knob, y}, 0.43f * em, theme::text);
     draw->AddTriangleFilled({knob - 0.15f * em, y - 0.24f * em}, {knob + 0.25f * em, y},
-                            {knob - 0.15f * em, y + 0.24f * em}, panel);
+                            {knob - 0.15f * em, y + 0.24f * em}, theme::panel);
 
     const float volumeRight = end.x - 4.3f * em;
     const float volumeLeft = std::max(volumeRight - 7.5f * em, x + 8 * em);
@@ -311,9 +310,6 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     return action;
 }
 
-constexpr ImU32 axisColors[] = {IM_COL32(89, 221, 229, 255), IM_COL32(140, 162, 255, 255),
-                                IM_COL32(255, 145, 120, 255)};
-
 void DrawTraces(ImVec2 start, ImVec2 end, const Telemetry& data, double duration, double position, float range)
 {
     auto* draw = ImGui::GetWindowDrawList();
@@ -334,7 +330,7 @@ void DrawTraces(ImVec2 start, ImVec2 end, const Telemetry& data, double duration
                 const double seconds = double(index++) / Telemetry::samplesPerSecond;
                 if (!sample)
                 {
-                    draw->PathStroke(axisColors[axis], 1.4f);
+                    draw->PathStroke(theme::axis[axis], 1.4f);
                     continue;
                 }
                 const ImVec2 point{xAt(seconds), yAt((*sample)[axis])};
@@ -342,19 +338,19 @@ void DrawTraces(ImVec2 start, ImVec2 end, const Telemetry& data, double duration
                 // Keep each stroke within the 16-bit draw index range.
                 if (index % 1200 == 0)
                 {
-                    draw->PathStroke(axisColors[axis], 1.4f);
+                    draw->PathStroke(theme::axis[axis], 1.4f);
                     draw->PathLineTo(point);
                 }
             }
         }
-        draw->PathStroke(axisColors[axis], 1.4f);
+        draw->PathStroke(theme::axis[axis], 1.4f);
     }
     draw->PopClipRect();
     const float cursor = xAt(position);
-    draw->AddLine({cursor, start.y}, {cursor, end.y}, IM_COL32_WHITE, 1.5f);
+    draw->AddLine({cursor, start.y}, {cursor, end.y}, theme::text, 1.5f);
     if (const auto current = data.AccelerationAt(position))
         for (int i = 0; i < 3; ++i)
-            draw->AddCircleFilled({cursor, yAt((*current)[i])}, 0.22f * ImGui::GetFontSize(), axisColors[i]);
+            draw->AddCircleFilled({cursor, yAt((*current)[i])}, 0.22f * ImGui::GetFontSize(), theme::axis[i]);
 }
 
 void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoPlayer& player)
@@ -381,13 +377,13 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoP
     const double time = std::min(player.Position(), duration - 1e-6);
     const auto speed = available ? data->SpeedAt(time) : std::nullopt;
     const auto current = available ? data->AccelerationAt(time) : std::nullopt;
-    draw->AddRectFilled(start, end, toolbar);
-    draw->AddLine({split, start.y}, {split, end.y}, divider);
+    draw->AddRectFilled(start, end, theme::toolbar);
+    draw->AddLine({split, start.y}, {split, end.y}, theme::background);
     const float speedX = (split + end.x) / 2;
     CenterText(speedX, start.y + 1.15f * em, strings.Get("viewer.speed"));
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 2.5f);
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme::speedScale);
     CenterText(speedX, (start.y + end.y) / 2, speed ? std::to_string(*speed).c_str() : "--",
-               speed ? IM_COL32_WHITE : muted);
+               speed ? theme::text : theme::muted);
     ImGui::PopFont();
     CenterText(speedX, end.y - 1.2f * em, strings.Get("viewer.kmh"));
 
@@ -404,18 +400,18 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoP
     {
         float x = left + i * column;
         const char* label = compact ? shortLabels[i] : strings.Get(axes[i]);
-        draw->AddLine({x, legendY}, {x + em, legendY}, axisColors[i], 2);
+        draw->AddLine({x, legendY}, {x + em, legendY}, theme::axis[i], 2);
         x += 1.4f * em;
-        draw->AddText({x, legendY - em / 2}, axisColors[i], label);
+        draw->AddText({x, legendY - em / 2}, theme::axis[i], label);
         if (current)
         {
             char value[16];
             std::snprintf(value, sizeof(value), "%.3f", (*current)[i]);
-            draw->AddText({x + ImGui::CalcTextSize(label).x + 0.5f * em, legendY - em / 2}, IM_COL32_WHITE, value);
+            draw->AddText({x + ImGui::CalcTextSize(label).x + 0.5f * em, legendY - em / 2}, theme::text, value);
         }
     }
-    const ImU32 grid = IM_COL32(78, 85, 93, 255);
-    draw->AddRectFilled({left, top}, {right, bottom}, panel);
+    const ImU32 grid = theme::chartGrid;
+    draw->AddRectFilled({left, top}, {right, bottom}, theme::panel);
     for (int i = 0; i <= 10; ++i)
     {
         const float tick = left + (right - left) * i / 10;
@@ -428,7 +424,7 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoP
         char tick[12];
         std::snprintf(tick, sizeof(tick), "%g", (2 - i) * range / 2);
         CenterText(start.x + 1.75f * em, y, tick);
-        draw->AddLine({left, y}, {right, y}, i == 2 ? muted : grid);
+        draw->AddLine({left, y}, {right, y}, i == 2 ? theme::muted : grid);
     }
     if (available)
         DrawTraces({left, top}, {right, bottom}, *data, duration, time, range);
@@ -469,21 +465,21 @@ constexpr float previewWidth = 6.4f;
 void DrawPreview(SDL_Texture* texture, ImVec2 start, ImVec2 end)
 {
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(start, end, divider, 3);
+    draw->AddRectFilled(start, end, theme::background, ImGui::GetStyle().ImageRounding);
     const ImVec2 center{(start.x + end.x) / 2, (start.y + end.y) / 2};
     if (!texture)
     {
         const float r = (end.y - start.y) * 0.16f;
-        draw->AddRect({center.x - 1.6f * r, center.y - r}, {center.x + 1.6f * r, center.y + r}, muted, 2);
-        draw->AddLine({center.x - r, center.y + 0.5f * r}, {center.x, center.y - 0.4f * r}, muted);
-        draw->AddLine({center.x, center.y - 0.4f * r}, {center.x + r, center.y + 0.5f * r}, muted);
+        draw->AddRect({center.x - 1.6f * r, center.y - r}, {center.x + 1.6f * r, center.y + r}, theme::muted, 2);
+        draw->AddLine({center.x - r, center.y + 0.5f * r}, {center.x, center.y - 0.4f * r}, theme::muted);
+        draw->AddLine({center.x, center.y - 0.4f * r}, {center.x + r, center.y + 0.5f * r}, theme::muted);
         return;
     }
     const float scale = std::min((end.x - start.x) / texture->w, (end.y - start.y) / texture->h);
     const float x = scale * texture->w / 2;
     const float y = scale * texture->h / 2;
     draw->AddImageRounded(reinterpret_cast<ImTextureID>(texture), {center.x - x, center.y - y},
-                          {center.x + x, center.y + y}, {0, 0}, {1, 1}, IM_COL32_WHITE, 3);
+                          {center.x + x, center.y + y}, {0, 0}, {1, 1}, IM_COL32_WHITE, ImGui::GetStyle().ImageRounding);
 }
 
 void DrawRecordingRow(const Recording& item, int index, int& selected, const Localization& strings,
@@ -509,15 +505,15 @@ void DrawRecordingRow(const Recording& item, int index, int& selected, const Loc
     char size[48];
     std::snprintf(size, sizeof(size), "%.1f %s", item.bytes / 1048576.0, strings.Get("recordings.mib"));
     draw->PushClipRect(pos, {textEnd, pos.y + height}, true);
-    draw->AddText({left, pos.y + 0.45f * em}, IM_COL32_WHITE, time);
-    draw->AddText({left, pos.y + 1.8f * em}, muted, item.filename.c_str());
-    draw->AddText({left, pos.y + 3.15f * em}, item.type == RecordingType::Normal ? muted : accent, type);
-    draw->AddText({textEnd - ImGui::CalcTextSize(size).x, pos.y + 3.15f * em}, muted, size);
+    draw->AddText({left, pos.y + 0.45f * em}, theme::text, time);
+    draw->AddText({left, pos.y + 1.8f * em}, theme::muted, item.filename.c_str());
+    draw->AddText({left, pos.y + 3.15f * em}, item.type == RecordingType::Normal ? theme::muted : theme::accent, type);
+    draw->AddText({textEnd - ImGui::CalcTextSize(size).x, pos.y + 3.15f * em}, theme::muted, size);
     draw->PopClipRect();
     DrawPreview(thumbnails.Get(item), {previewX, pos.y + 0.5f * em}, {right, pos.y + height - 0.5f * em});
-    draw->AddLine({pos.x, pos.y + height - 1}, {pos.x + width, pos.y + height - 1}, divider);
+    draw->AddLine({pos.x, pos.y + height - 1}, {pos.x + width, pos.y + height - 1}, theme::background);
     if (selected == index)
-        draw->AddRectFilled(pos, {pos.x + 3, pos.y + height - 1}, accent);
+        draw->AddRectFilled(pos, {pos.x + 3, pos.y + height - 1}, theme::accent);
 }
 
 void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const RecordingList& recordings,
@@ -542,7 +538,7 @@ void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const
     const auto& items = TabItems(recordings.Items(), tab);
     if (recordings.Items().readError)
     {
-        CenterText(center, start.y + em, strings.Get("recordings.readError"), IM_COL32(255, 190, 115, 255));
+        CenterText(center, start.y + em, strings.Get("recordings.readError"), theme::warning);
         start.y += 2 * em;
     }
     if (items.empty())
@@ -558,8 +554,6 @@ void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const
         if (ImGui::IsWindowAppearing())
             ImGui::SetScrollY(0);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32(56, 75, 93, 255));
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive, IM_COL32(44, 79, 109, 255));
         ImGuiListClipper clipper;
         const float height = std::round(4.6f * em);
         if (reveal && selected >= 0)
@@ -568,7 +562,6 @@ void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const
         while (clipper.Step())
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
                 DrawRecordingRow(items[i], i, selected, strings, thumbnails, height);
-        ImGui::PopStyleColor(2);
         ImGui::PopStyleVar();
     }
     ImGui::EndChild();
@@ -581,9 +574,8 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
     const float em = ImGui::GetFontSize();
     const float width = end.x - start.x;
     const float row = 2.3f * em;
-    draw->AddRectFilled(start, end, panel);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(64, 81, 99, 255));
+    draw->AddRectFilled(start, end, theme::panel);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().TabRounding);
     struct Tab
     {
         const char* title;
@@ -596,17 +588,18 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
     {
         const float x = start.x + i * tabWidth;
         ImGui::SetCursorScreenPos({x, start.y});
-        ImGui::PushStyleColor(ImGuiCol_Button, tab == i ? panel : divider);
-        ImGui::PushStyleColor(ImGuiCol_Text, tab == i ? IM_COL32_WHITE : muted);
+        ImGui::PushStyleColor(ImGuiCol_Button, tab == i ? theme::panel : theme::background);
         if (ImGui::Button(strings.Get(tabs[i].title), {tabWidth, row}) && tab != i)
         {
             tab = i;
             selected = -1;
         }
-        ImGui::PopStyleColor(2);
+        ImGui::PopStyleColor();
     }
     const float activeX = start.x + tab * tabWidth;
-    draw->AddRectFilled({activeX, start.y + row - 2}, {activeX + tabWidth, start.y + row}, accent);
+    ImGui::PopStyleVar();
+    const float indicator = ImGui::GetStyle().TabBarOverlineSize;
+    draw->AddRectFilled({activeX, start.y}, {activeX + tabWidth, start.y + indicator}, theme::accent);
 
     const bool detached = mapMode == MapMode::Detached;
     const bool expanded = mapMode == MapMode::Panel;
@@ -617,28 +610,27 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
                    thumbnails, tab, tabs[tab].empty, selected, reveal);
     ImGui::PopID();
     ImGui::SetCursorScreenPos({start.x, mapY});
-    ImGui::PushStyleColor(ImGuiCol_Button, toolbar);
     const float toggleWidth = detached ? width : width - row;
     if (ImGui::Button(strings.Get(detached ? "map.dock" : "viewer.map"), {toggleWidth, row}))
         mapMode = expanded ? MapMode::Collapsed : MapMode::Panel;
     const float y = mapY + row / 2;
-    DrawMapIcon(start.x + 1.25f * em, y, em, accent);
+    DrawMapIcon(start.x + 1.25f * em, y, em, theme::accent);
     if (!detached)
     {
         const float x = end.x - row - em;
         const float dy = (expanded ? 1 : -1) * 0.15f * em;
-        draw->AddLine({x - 0.35f * em, y - dy}, {x, y + dy}, muted, 2);
-        draw->AddLine({x, y + dy}, {x + 0.35f * em, y - dy}, muted, 2);
+        draw->AddLine({x - 0.35f * em, y - dy}, {x, y + dy}, theme::muted, 2);
+        draw->AddLine({x, y + dy}, {x + 0.35f * em, y - dy}, theme::muted, 2);
 
         ImGui::SetCursorScreenPos({end.x - row, mapY});
         if (ImGui::Button("##detachMap", {row, row}))
             mapMode = MapMode::Detached;
         ImGui::SetItemTooltip("%s", strings.Get("map.detach"));
-        const ImU32 color = ImGui::IsItemHovered() ? IM_COL32_WHITE : muted;
+        const ImU32 color = ImGui::IsItemHovered() ? theme::text : theme::muted;
         const float cx = end.x - row / 2;
         const float r = em * 0.45f;
         const float stroke = std::max(1.5f, em * 0.1f);
-        draw->AddLine({end.x - row, mapY + 0.45f * em}, {end.x - row, mapY + row - 0.45f * em}, divider);
+        draw->AddLine({end.x - row, mapY + 0.45f * em}, {end.x - row, mapY + row - 0.45f * em}, theme::background);
         draw->PathLineTo({cx - 0.2f * r, y - r});
         draw->PathLineTo({cx - r, y - r});
         draw->PathLineTo({cx - r, y + r});
@@ -649,8 +641,6 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
         draw->AddLine({cx + 0.15f * r, y - r}, {cx + r, y - r}, color, stroke);
         draw->AddLine({cx + r, y - r}, {cx + r, y - 0.15f * r}, color, stroke);
     }
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar();
     return mapHeight;
 }
 
@@ -658,9 +648,9 @@ void DrawStatus(ImVec2 start, ImVec2 end, const char* source)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
-    draw->AddRectFilled({start.x, start.y + 1}, end, panel);
+    draw->AddRectFilled({start.x, start.y + 1}, end, theme::panel);
     draw->PushClipRect(start, {end.x - em, end.y}, true);
-    draw->AddText({start.x + em, start.y + 0.3f * em}, muted, source);
+    draw->AddText({start.x + em, start.y + 0.3f * em}, theme::muted, source);
     draw->PopClipRect();
 }
 
@@ -720,27 +710,6 @@ std::string MainWindow::TakeSelectedFolder()
     return {};
 }
 
-void MainWindow::ApplyStyle(float displayScale)
-{
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.FontSizeBase = 16.0f;
-    style.FramePadding = {8, 6};
-    style.WindowRounding = 6;
-    style.FrameRounding = 4;
-    style.GrabRounding = 3;
-    style.SeparatorTextBorderSize = 1;
-    style.SeparatorTextPadding = {0, 5};
-    style.Colors[ImGuiCol_PopupBg] = ImVec4(0.09f, 0.12f, 0.16f, 1.0f);
-    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.22f, 0.29f, 1.0f);
-    style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.13f, 0.30f, 0.43f, 1.0f);
-    if (displayScale > 0)
-    {
-        style.ScaleAllSizes(displayScale);
-        style.FontScaleDpi = displayScale;
-    }
-}
-
 void MainWindow::SetMapWindow(SDL_Renderer* renderer)
 {
     map_.SetRenderer(renderer ? renderer : renderer_);
@@ -756,17 +725,10 @@ void MainWindow::DrawMap(ImVec2 start, ImVec2 end)
 void MainWindow::DrawMapWindow()
 {
     const auto* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->Pos);
-    ImGui::SetNextWindowSize(viewport->Size);
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    ImGui::PushFont(nullptr, std::min({15.0f, viewport->Size.x / (20 * scale), viewport->Size.y / (11 * scale)}));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-    if (ImGui::Begin("##mapWindow", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse))
+    ui::PushFittedFont(20, 11);
+    if (ui::BeginWindow("##mapWindow", viewport->Pos, viewport->Size, {}, ImGuiWindowFlags_NoScrollWithMouse))
         DrawMap(viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y});
     ImGui::End();
-    ImGui::PopStyleVar(2);
     ImGui::PopFont();
 }
 
@@ -779,12 +741,8 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
     Action action = Action::None;
     const auto* viewport = ImGui::GetMainViewport();
     // Keep room for all three tabs and the chart legend on high-DPI displays.
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    const float font = std::min({15.0f, viewport->Size.x / (60 * scale), viewport->Size.y / (32 * scale)});
-    ImGui::PushFont(nullptr, font);
+    ui::PushFittedFont(60, 32);
     const float em = ImGui::GetFontSize();
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.45f * em, 0.32f * em});
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(24, 59, 85, 255));
     if (ImGui::BeginMainMenuBar())
     {
         ImGui::BeginDisabled(blocked || folderSelection_.valid());
@@ -815,21 +773,10 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         ImGui::EndDisabled();
         ImGui::EndMainMenuBar();
     }
-    ImGui::PopStyleColor();
 
     const ImVec2 start = {viewport->Pos.x, viewport->Pos.y + ImGui::GetFrameHeight()};
     const ImVec2 size = {viewport->Size.x, viewport->Size.y - ImGui::GetFrameHeight()};
-    ImGui::SetNextWindowPos(start);
-    ImGui::SetNextWindowSize(size);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, divider);
-    const bool visible = ImGui::Begin("##viewer", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(3);
-    if (visible)
+    if (ui::BeginWindow("##viewer", start, size))
     {
         const ImVec2 end = {start.x + size.x, start.y + size.y};
         float typeWidth = 0;
@@ -893,7 +840,6 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         DrawStatus({start.x, statusY}, end, source);
     }
     ImGui::End();
-    ImGui::PopStyleVar();
     ImGui::PopFont();
     return action;
 }

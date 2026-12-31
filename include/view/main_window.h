@@ -30,7 +30,6 @@ public:
 
     MainWindow(const Localization& strings, SDL_Renderer* renderer)
         : strings_(strings), renderer_(renderer), thumbnails_(renderer), player_(renderer), map_(renderer) {}
-    static void ApplyStyle(float displayScale);
     void PausePlayback() { player_.Pause(); }
     bool MapDetached() const { return mapMode_ == MapMode::Detached; }
     void SetMapWindow(SDL_Renderer* renderer);

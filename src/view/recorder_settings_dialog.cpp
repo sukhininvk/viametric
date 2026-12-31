@@ -1,4 +1,5 @@
 #include "view/main_window.h"
+#include "view/theme.h"
 #include "localization.h"
 #include "model/recorder_settings.h"
 
@@ -59,7 +60,7 @@ void Level(const Localization& strings, const char* title, int& value, int minim
 
 void DrawTabs(const Localization& strings, RecorderSettings& s, const char* firmwareVersion)
 {
-    if (!ImGui::BeginTabBar("##settings"))
+    if (!ImGui::BeginTabBar("##settings", ImGuiTabBarFlags_DrawSelectedOverline))
         return;
 
     const std::initializer_list<Option> toggle = {{0, "settings.off"}, {1, "settings.on"}};
@@ -135,23 +136,14 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
     const auto* viewport = ImGui::GetMainViewport();
     const float em = ImGui::GetFontSize();
     const bool editable = error == SettingsError::None || error == SettingsError::Write;
-    ImGui::SetNextWindowPos(viewport->Pos);
-    ImGui::SetNextWindowSize(viewport->Size);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {em, 0.75f * em});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_PopupBg));
-    const bool visible = ImGui::Begin("##recorder", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(3);
-
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    const ImVec2 padding{theme::dialogPadding.x * scale, theme::dialogPadding.y * scale};
     Action action = Action::None;
-    if (visible)
+    if (ui::BeginWindow("##recorder", viewport->Pos, viewport->Size, padding))
     {
         if (error != SettingsError::None)
         {
-            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 170, 134, 255));
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::error);
             ImGui::TextWrapped("%s", strings_.Get(ErrorKey(error)));
             ImGui::PopStyleColor();
         }
@@ -165,7 +157,7 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttons);
         if (editable)
         {
-            ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(29, 101, 166, 255));
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::primaryButton);
             if (ImGui::Button(strings_.Get("settings.save"), {width, 0}))
                 action = Action::SaveSettings;
             ImGui::PopStyleColor();

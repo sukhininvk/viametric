@@ -1,6 +1,7 @@
 #include "application.h"
 #include "presenter/main_presenter.h"
 #include "view/main_window.h"
+#include "view/theme.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -110,7 +111,7 @@ struct FrameRenderer
         if (!rendererReady)
             return SDL_SetError("%s", strings.Get("error.imgui"));
 
-        MainWindow::ApplyStyle(scale);
+        ui::ApplyTheme(scale);
         return SDL_ShowWindow(window);
     }
 
@@ -146,7 +147,8 @@ struct FrameRenderer
 
         const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
         SDL_SetRenderScale(renderer, scale.x, scale.y);
-        SDL_SetRenderDrawColor(renderer, 17, 23, 31, 255);
+        const auto& bg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+        SDL_SetRenderDrawColorFloat(renderer, bg.x, bg.y, bg.z, 1.0f);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         SDL_RenderPresent(renderer);

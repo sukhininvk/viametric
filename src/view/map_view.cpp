@@ -1,4 +1,5 @@
 #include "view/map_view.h"
+#include "view/theme.h"
 #include "localization.h"
 #include "model/telemetry.h"
 
@@ -15,8 +16,6 @@ namespace viametric
 namespace
 {
 constexpr int streetZoom = 16;
-constexpr ImU32 overlay = IM_COL32(24, 32, 42, 235);
-constexpr ImU32 blue = IM_COL32(10, 110, 220, 255);
 
 struct Point
 {
@@ -109,8 +108,8 @@ void DrawVehicle(ImVec2 center, std::optional<double> course)
     if (!course)
     {
         // A position alone cannot tell us which way the vehicle is facing.
-        draw->AddCircleFilled(center, em * 0.56f, IM_COL32_WHITE);
-        draw->AddCircleFilled(center, em * 0.40f, blue);
+        draw->AddCircleFilled(center, em * 0.56f, theme::routeOutline);
+        draw->AddCircleFilled(center, em * 0.40f, theme::route);
         return;
     }
 
@@ -123,10 +122,10 @@ void DrawVehicle(ImVec2 center, std::optional<double> course)
     };
     const ImVec2 arrow[] = {point(0, 1.10f), point(0.78f, -0.82f),
                             point(0, -0.47f), point(-0.78f, -0.82f)};
-    draw->AddPolyline(arrow, 4, IM_COL32(10, 33, 61, 130), size * 0.31f, ImDrawFlags_Closed);
-    draw->AddConcavePolyFilled(arrow, 4, blue);
-    draw->AddTriangleFilled(arrow[0], arrow[1], arrow[2], IM_COL32(0, 40, 128, 90));
-    draw->AddPolyline(arrow, 4, IM_COL32_WHITE, size * 0.16f, ImDrawFlags_Closed);
+    draw->AddPolyline(arrow, 4, theme::vehicleShadow, size * 0.31f, ImDrawFlags_Closed);
+    draw->AddConcavePolyFilled(arrow, 4, theme::route);
+    draw->AddTriangleFilled(arrow[0], arrow[1], arrow[2], theme::vehicleShade);
+    draw->AddPolyline(arrow, 4, theme::routeOutline, size * 0.16f, ImDrawFlags_Closed);
 }
 
 void DrawRoute(const Telemetry& data, const std::optional<MapFix>& current,
@@ -145,8 +144,8 @@ void DrawRoute(const Telemetry& data, const std::optional<MapFix>& current,
     auto stroke = [&] {
         if (line.size() > 1)
         {
-            draw->AddPolyline(line.data(), int(line.size()), IM_COL32_WHITE, em * 0.36f);
-            draw->AddPolyline(line.data(), int(line.size()), blue, em * 0.22f);
+            draw->AddPolyline(line.data(), int(line.size()), theme::routeOutline, em * 0.36f);
+            draw->AddPolyline(line.data(), int(line.size()), theme::route, em * 0.22f);
         }
         line.clear();
     };
@@ -179,8 +178,9 @@ void Label(ImVec2 pos, const char* text)
     const float pad = ImGui::GetFontSize() * 0.25f;
     const auto size = ImGui::CalcTextSize(text);
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(pos, {pos.x + size.x + pad * 2, pos.y + size.y + pad * 2}, overlay, pad);
-    draw->AddText({pos.x + pad, pos.y + pad}, IM_COL32_WHITE, text);
+    draw->AddRectFilled(pos, {pos.x + size.x + pad * 2, pos.y + size.y + pad * 2},
+                        theme::mapOverlay, ImGui::GetStyle().FrameRounding);
+    draw->AddText({pos.x + pad, pos.y + pad}, theme::text, text);
 }
 } // namespace
 
@@ -222,7 +222,7 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
     const float side = 1.9f * em;
     const float pad = 0.45f * em;
     const float left = end.x - side - pad;
-    ImGui::PushStyleColor(ImGuiCol_Button, overlay);
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::mapOverlay);
     ImGui::SetCursorScreenPos({left, start.y + pad});
     int delta = ImGui::Button("+##zoomIn", {side, side}) ? 1 : 0;
     ImGui::SetCursorScreenPos({left, start.y + pad + side + 2});
@@ -240,7 +240,7 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         }
         ImGui::SetItemTooltip("%s", strings.Get("map.follow"));
         const ImVec2 p{left + side / 2, top + side / 2};
-        const ImU32 color = follow_ ? IM_COL32(91, 189, 255, 255) : IM_COL32_WHITE;
+        const ImU32 color = follow_ ? theme::accent : theme::text;
         draw->AddCircle(p, 0.44f * em, color, 0, 1.5f);
         draw->AddCircleFilled(p, 0.18f * em, color);
     }
@@ -256,8 +256,8 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     const ImVec2 origin{creditPos.x + 0.25f * em, creditPos.y + 0.25f * em};
     for (const ImVec2 offset : {ImVec2{-1, 0}, ImVec2{1, 0}, ImVec2{0, -1}, ImVec2{0, 1}})
-        draw->AddText({origin.x + offset.x, origin.y + offset.y}, overlay, credit);
-    draw->AddText(origin, IM_COL32_WHITE, credit);
+        draw->AddText({origin.x + offset.x, origin.y + offset.y}, theme::mapOverlay, credit);
+    draw->AddText(origin, theme::text, credit);
 
     ImGui::SetCursorScreenPos(start);
     ImGui::InvisibleButton("##map", size);
@@ -313,7 +313,7 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
     centerY_ = std::clamp(centerY_, 0.0, 1.0);
 
     draw->ChannelsSetCurrent(0);
-    draw->AddRectFilled(start, end, IM_COL32(40, 50, 62, 255));
+    draw->AddRectFilled(start, end, theme::mapBackground);
     tiles_.BeginFrame((size_t(std::ceil(size.x / tile)) + 1) * (size_t(std::ceil(size.y / tile)) + 1));
     // The cursor's map coordinate stays fixed for the whole transition.
     const double remaining = 1 / world - 1 / (tile * (1 << targetZoom_));
