@@ -1,5 +1,6 @@
 #include "view/main_window.h"
 #include "view/theme.h"
+#include "view/title_bar.h"
 #include "localization.h"
 #include "model/recorder_settings.h"
 
@@ -133,13 +134,12 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
     if (ImGui::IsKeyPressed(ImGuiKey_Escape))
         return Action::CancelSettings;
 
-    const auto* viewport = ImGui::GetMainViewport();
+    auto& titleBar = ui::TitleBar::Current();
+    titleBar.DrawCaption(strings_.Get("settings.title"));
     const float em = ImGui::GetFontSize();
     const bool editable = error == SettingsError::None || error == SettingsError::Write;
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    const ImVec2 padding{theme::dialogPadding.x * scale, theme::dialogPadding.y * scale};
     Action action = Action::None;
-    if (ui::BeginWindow("##recorder", viewport->Pos, viewport->Size, padding))
+    if (titleBar.BeginContent("##recorder", theme::dialogPadding))
     {
         if (error != SettingsError::None)
         {

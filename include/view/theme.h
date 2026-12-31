@@ -5,13 +5,16 @@
 namespace viametric::theme
 {
 // Shared palette (red, green, blue, alpha).
-inline constexpr ImU32 background = IM_COL32(24, 27, 31, 255);
+inline constexpr ImU32 background = IM_COL32(29, 29, 29, 255);
 inline constexpr ImU32 panel = IM_COL32(42, 46, 51, 255);
 inline constexpr ImU32 toolbar = IM_COL32(52, 57, 63, 255);
 inline constexpr ImU32 popup = IM_COL32(23, 31, 41, 255);
-inline constexpr ImU32 menuBar = IM_COL32(33, 77, 110, 255);
 inline constexpr ImU32 captionHover = IM_COL32(255, 255, 255, 36);
-inline constexpr ImU32 closeHover = IM_COL32(196, 43, 28, 255);
+inline constexpr ImU32 lightCaptionText = IM_COL32(24, 35, 46, 255);
+inline constexpr ImU32 lightCaptionHover = IM_COL32(13, 31, 48, 42);
+inline constexpr ImU32 lightCaptionPressed = IM_COL32(13, 31, 48, 67);
+inline constexpr ImU32 closeHover = IM_COL32(196, 32, 36, 192);
+inline constexpr ImU32 closePressed = IM_COL32(173, 27, 30, 220);
 inline constexpr ImU32 field = IM_COL32(41, 56, 74, 255);
 inline constexpr ImU32 text = IM_COL32(255, 255, 255, 255);
 inline constexpr ImU32 muted = IM_COL32(163, 172, 182, 255);
@@ -36,8 +39,9 @@ inline constexpr ImU32 axis[] = {
 };
 
 // Map and route.
-inline constexpr ImU32 mapBackground = IM_COL32(40, 50, 62, 255);
 inline constexpr ImU32 mapOverlay = IM_COL32(24, 32, 42, 235);
+inline constexpr ImU32 mapButton = IM_COL32(24, 32, 42, 180);
+inline constexpr ImU32 mapButtonHover = IM_COL32(24, 32, 42, 215);
 inline constexpr ImU32 route = IM_COL32(10, 110, 220, 255);
 inline constexpr ImU32 routeOutline = IM_COL32(255, 255, 255, 255);
 inline constexpr ImU32 vehicleShadow = IM_COL32(10, 33, 61, 130);
@@ -49,6 +53,7 @@ inline constexpr int titleBarHeight = 32;
 inline constexpr int captionButtonWidth = 46;
 inline constexpr ImVec2 framePadding{7, 5};
 inline constexpr ImVec2 itemSpacing{8, 4};
+inline constexpr ImVec2 contentPadding{6, 6};
 inline constexpr ImVec2 dialogPadding{16, 12};
 inline constexpr float rounding = 4;
 inline constexpr float tabRounding = 0;

@@ -21,6 +21,28 @@ namespace
 {
 enum class WindowKind { Player, Settings, Map };
 
+bool LoadInterfaceFont(ImFontAtlas& fonts)
+{
+    ImFontConfig config;
+    config.Flags |= ImFontFlags_NoLoadError;
+#ifdef SDL_PLATFORM_WINDOWS
+    if (const char* root = SDL_getenv("SYSTEMROOT"))
+    {
+        const std::string directory = std::string(root) + "/Fonts/";
+        // ImGui sizes by ascent + descent. Fit a 14 px Segoe em in the 15 px UI line.
+        config.ExtraSizeScale = 1.24f;
+        for (const char* file : {"SegUIVar.ttf", "segoeui.ttf"})
+            if (fonts.AddFontFromFileTTF((directory + file).c_str(), theme::fontSize, &config))
+                return true;
+        config.ExtraSizeScale = 1.0f;
+    }
+#endif
+    fonts.AddFontDefaultVector();
+    config.MergeMode = true;
+    const auto fallback = std::string(SDL_GetBasePath()) + "resources/DroidSans.ttf";
+    return fonts.AddFontFromFileTTF(fallback.c_str(), 0.0f, &config) != nullptr;
+}
+
 SDL_Rect WindowBounds(SDL_Window* parent, float scale, WindowKind kind)
 {
     SDL_Rect bounds{};
@@ -93,22 +115,16 @@ struct FrameRenderer
         if (kind == WindowKind::Map)
             SDL_SetWindowMinimumSize(window, 320, 240);
         if (kind == WindowKind::Player)
-        {
             SDL_SetWindowMinimumSize(window, bounds.w, bounds.h);
-            titleBar.Attach(window);
-        }
+        titleBar.Attach(window);
 
         context = ImGui::CreateContext();
         ImGui::SetCurrentContext(context);
         ImGuiIO& io = ImGui::GetIO();
+        io.UserData = &titleBar;
         io.IniFilename = nullptr;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        io.Fonts->AddFontDefaultVector();
-        ImFontConfig fallback;
-        fallback.MergeMode = true;
-        fallback.Flags |= ImFontFlags_NoLoadError;
-        const auto font = std::string(SDL_GetBasePath()) + "resources/DroidSans.ttf";
-        if (!io.Fonts->AddFontFromFileTTF(font.c_str(), 0.0f, &fallback))
+        if (!LoadInterfaceFont(*io.Fonts))
             return SDL_SetError("%s", strings.Get("error.font"));
 
         platformReady = ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
@@ -223,7 +239,7 @@ int Application::Run()
     // Both renderers must outlive the view, including when exiting with
     // the map detached and its textures still owned by the map window.
     std::optional<FrameRenderer> mapWindow;
-    MainWindow view(strings_, frame.renderer, frame.titleBar);
+    MainWindow view(strings_, frame.renderer);
     MainPresenter presenter(view);
     frame.present = [&] { presenter.Present(); };
     std::optional<FrameRenderer> dialog;

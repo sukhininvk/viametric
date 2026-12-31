@@ -184,12 +184,12 @@ void Label(ImVec2 pos, const char* text)
 }
 } // namespace
 
-void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
-                   const std::shared_ptr<const Telemetry>& data, double seconds)
+bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
+                   const std::shared_ptr<const Telemetry>& data, double seconds, float topInset)
 {
     const ImVec2 size{end.x - start.x, end.y - start.y};
-    if (size.x <= 0 || size.y <= 0)
-        return;
+    if (size.x <= 0 || size.y <= topInset)
+        return false;
     const ImVec2 mid{start.x + size.x / 2, start.y + size.y / 2};
     const float em = ImGui::GetFontSize();
     const double tile = std::round(256 * em / 15);
@@ -222,15 +222,27 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
     const float side = 1.9f * em;
     const float pad = 0.45f * em;
     const float left = end.x - side - pad;
-    ImGui::PushStyleColor(ImGuiCol_Button, theme::mapOverlay);
-    ImGui::SetCursorScreenPos({left, start.y + pad});
-    int delta = ImGui::Button("+##zoomIn", {side, side}) ? 1 : 0;
-    ImGui::SetCursorScreenPos({left, start.y + pad + side + 2});
-    if (ImGui::Button("-##zoomOut", {side, side}))
+    const float controlsY = start.y + topInset + pad;
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::mapButton);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::mapButtonHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::mapOverlay);
+    auto zoomButton = [&](float y, bool zoomIn) {
+        ImGui::SetCursorScreenPos({left, y});
+        const bool clicked = ImGui::Button(zoomIn ? "##zoomIn" : "##zoomOut", {side, side});
+        const ImVec2 p{std::floor(left + side / 2), std::floor(y + side / 2)};
+        const float r = std::round(em * 0.35f);
+        const float stroke = std::max(1.5f, em * 0.1f);
+        draw->AddLine({p.x - r, p.y}, {p.x + r, p.y}, theme::text, stroke);
+        if (zoomIn)
+            draw->AddLine({p.x, p.y - r}, {p.x, p.y + r}, theme::text, stroke);
+        return clicked;
+    };
+    int delta = zoomButton(controlsY, true) ? 1 : 0;
+    if (zoomButton(controlsY + side + 2, false))
         delta = -1;
     if (current)
     {
-        const float top = start.y + 2 * pad + 2 * side + 2;
+        const float top = controlsY + pad + 2 * side + 2;
         ImGui::SetCursorScreenPos({left, top});
         if (ImGui::Button("##follow", {side, side}))
         {
@@ -244,7 +256,7 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         draw->AddCircle(p, 0.44f * em, color, 0, 1.5f);
         draw->AddCircleFilled(p, 0.18f * em, color);
     }
-    ImGui::PopStyleColor();
+    ImGui::PopStyleColor(3);
     constexpr const char* credit = "\xc2\xa9 OpenStreetMap contributors";
     const auto text = ImGui::CalcTextSize(credit);
     const ImVec2 creditSize{text.x + 0.5f * em, text.y + 0.5f * em};
@@ -259,20 +271,24 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         draw->AddText({origin.x + offset.x, origin.y + offset.y}, theme::mapOverlay, credit);
     draw->AddText(origin, theme::text, credit);
 
-    ImGui::SetCursorScreenPos(start);
-    ImGui::InvisibleButton("##map", size);
+    ImGui::SetCursorScreenPos({start.x, start.y + topInset});
+    ImGui::InvisibleButton("##map", {size.x, size.y - topInset});
     const auto& io = ImGui::GetIO();
     const bool wheel = ImGui::IsItemHovered() && io.MouseWheel != 0;
     if (wheel)
         delta = io.MouseWheel > 0 ? 1 : -1;
-    const int nextZoom = std::clamp(targetZoom_ + delta, 1, 19);
+    // Keep the world tall enough to reach behind the floating caption at overview zoom.
+    const double minWorld = topInset > 0 ? size.y : 0;
+    const auto worldAt = [&](double zoom) { return std::max(minWorld, tile * std::exp2(zoom)); };
+    const int minZoom = std::max(1, int(std::floor(std::log2(std::max(1.0, minWorld / tile)))));
+    const int nextZoom = std::clamp(targetZoom_ + delta, minZoom, 19);
     if (nextZoom != targetZoom_)
     {
         targetZoom_ = nextZoom;
         anchorX_ = wheel ? io.MousePos.x - mid.x : 0;
         anchorY_ = wheel ? io.MousePos.y - mid.y : 0;
     }
-    const double previousWorld = tile * std::exp2(zoom_);
+    const double previousWorld = worldAt(zoom_);
     // Critically damped motion in zoom levels keeps the scale continuous
     // across wheel events, independent of frame rate.
     constexpr double rate = 30;
@@ -286,7 +302,7 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         zoom_ = targetZoom_;
         zoomVelocity_ = 0;
     }
-    const double world = tile * std::exp2(zoom_);
+    const double world = worldAt(zoom_);
     const auto drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0);
     if ((ImGui::IsItemActive() || ImGui::IsItemDeactivated()) && (drag.x != 0 || drag.y != 0))
     {
@@ -310,13 +326,14 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         centerY_ += anchorY_ * shift;
     }
     centerX_ -= std::floor(centerX_);
-    centerY_ = std::clamp(centerY_, 0.0, 1.0);
+    const double halfHeight = minWorld / (2 * world);
+    centerY_ = std::clamp(centerY_, halfHeight, 1.0 - halfHeight);
 
     draw->ChannelsSetCurrent(0);
-    draw->AddRectFilled(start, end, theme::mapBackground);
+    draw->AddRectFilled(start, end, theme::background);
     tiles_.BeginFrame((size_t(std::ceil(size.x / tile)) + 1) * (size_t(std::ceil(size.y / tile)) + 1));
     // The cursor's map coordinate stays fixed for the whole transition.
-    const double remaining = 1 / world - 1 / (tile * (1 << targetZoom_));
+    const double remaining = 1 / world - 1 / worldAt(targetZoom_);
     const Point destination{centerX_ + anchorX_ * remaining,
                             std::clamp(centerY_ + anchorY_ * remaining, 0.0, 1.0)};
     const bool ready = RequestTiles(tiles_, targetZoom_, destination, size, tile);
@@ -327,8 +344,9 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
 
     const char* status = tiles_.Failed() ? "map.unavailable" : !loaded ? "map.loading" : nullptr;
     if (status)
-        Label({start.x + pad, start.y + pad}, strings.Get(status));
+        Label({start.x + pad, controlsY}, strings.Get(status));
     draw->ChannelsMerge();
     ImGui::PopClipRect();
+    return loaded;
 }
 } // namespace viametric

@@ -2,6 +2,7 @@
 #include "view/theme.h"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cmath>
 
 #ifdef SDL_PLATFORM_WINDOWS
@@ -13,6 +14,57 @@
 
 namespace viametric::ui
 {
+TitleBar& TitleBar::Current()
+{
+    return *static_cast<TitleBar*>(ImGui::GetIO().UserData);
+}
+
+bool TitleBar::BeginContent(const char* id, ImVec2 padding, ImGuiWindowFlags flags) const
+{
+    // The viewport work area still reflects the previous frame's menu height.
+    const auto* viewport = ImGui::GetMainViewport();
+    const ImVec2 start{viewport->Pos.x, viewport->Pos.y + height};
+    const ImVec2 size{viewport->Size.x, viewport->Size.y - height};
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    return BeginWindow(id, start, size, {std::round(padding.x * scale), std::round(padding.y * scale)}, flags);
+}
+
+bool TitleBar::BeginMenuBar()
+{
+    ImVec2 padding = ImGui::GetStyle().FramePadding;
+    padding.y = std::max(padding.y, (minimumHeight - ImGui::GetFontSize()) / 2);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+    height = int(std::ceil(ImGui::GetFrameHeight()));
+    if (ImGui::BeginMainMenuBar())
+        return true;
+    ImGui::PopStyleVar();
+    return false;
+}
+
+void TitleBar::EndMenuBar()
+{
+    menuRight = int(std::ceil(ImGui::GetCursorScreenPos().x));
+    DrawButtons(ImGui::GetWindowDrawList(), false);
+    ImGui::EndMainMenuBar();
+    ImGui::PopStyleVar();
+}
+
+void TitleBar::DrawCaption(const char* title, bool lightBackground)
+{
+    if (!buttonWidth)
+        return;
+
+    height = minimumHeight;
+    menuRight = 0;
+    auto* draw = ImGui::GetForegroundDrawList();
+    const float inset = ImGui::GetStyle().WindowPadding.x;
+    const float y = std::floor((height - ImGui::GetFontSize()) / 2);
+    draw->PushClipRect({0, 0}, {ImGui::GetMainViewport()->Size.x - ButtonsWidth() - inset, float(height)}, true);
+    draw->AddText({inset, y}, lightBackground ? theme::lightCaptionText : theme::text, title);
+    draw->PopClipRect();
+    DrawButtons(draw, lightBackground);
+}
+
 #ifdef SDL_PLATFORM_WINDOWS
 namespace
 {
@@ -29,7 +81,7 @@ int ButtonAt(const TitleBar& bar, int fromRight, int y)
     if (fromRight <= bar.buttonWidth)
         return HTCLOSE;
     if (fromRight <= 2 * bar.buttonWidth)
-        return HTMAXBUTTON;
+        return bar.resizable ? HTMAXBUTTON : HTCLIENT;
     if (fromRight <= bar.ButtonsWidth())
         return HTMINBUTTON;
     return 0;
@@ -59,7 +111,7 @@ LRESULT CALLBACK TitleBarProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
         RECT client;
         if (!ScreenToClient(hwnd, &point) || !GetClientRect(hwnd, &client) || !PtInRect(&client, point))
             break;
-        if (!IsZoomed(hwnd) && point.y < GetSystemMetricsForDpi(SM_CYSIZEFRAME, GetDpiForWindow(hwnd)))
+        if (bar.resizable && !IsZoomed(hwnd) && point.y < GetSystemMetricsForDpi(SM_CYSIZEFRAME, GetDpiForWindow(hwnd)))
             return HTTOP;
         if (point.y >= bar.height)
             return HTCLIENT;
@@ -139,54 +191,71 @@ void TitleBar::Attach(SDL_Window* window)
     if (!hwnd || !SetWindowSubclass(hwnd, TitleBarProc, 1, reinterpret_cast<DWORD_PTR>(this)))
         return;
 
+    resizable = (SDL_GetWindowFlags(window) & SDL_WINDOW_RESIZABLE) != 0;
     UpdateMetrics(*this, GetDpiForWindow(hwnd));
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                  SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-void TitleBar::Draw()
+void TitleBar::DrawButtons(ImDrawList* draw, bool lightBackground)
 {
     if (!buttonWidth)
         return;
 
-    auto* draw = ImGui::GetWindowDrawList();
-    menuRight = int(std::ceil(ImGui::GetCursorScreenPos().x));
-    const float right = ImGui::GetWindowWidth();
-    const float h = ImGui::GetFrameHeight();
-    height = int(std::ceil(h));
+    const float right = ImGui::GetMainViewport()->Size.x;
+    const float h = float(height);
 
     const float scale = float(buttonWidth) / theme::captionButtonWidth;
     const float r = std::round(5 * scale);
     const float y = std::floor(h / 2);
-    const float stroke = std::round(scale);
+    const float stroke = lightBackground ? 1.35f * scale : std::round(scale);
     const int buttons[] = {HTCLOSE, HTMAXBUTTON, HTMINBUTTON};
     for (int i = 0; i < 3; ++i)
     {
         const float left = right - (i + 1) * buttonWidth;
         const float x = std::floor(left + buttonWidth / 2.0f);
-        if (hovered == buttons[i])
-            draw->AddRectFilled({left, 0}, {left + buttonWidth, h},
-                                hovered == HTCLOSE ? theme::closeHover : theme::captionHover);
-        if (buttons[i] == HTCLOSE)
+        const int button = buttons[i];
+        ImU32 color = lightBackground ? theme::lightCaptionText : theme::text;
+        if (button == HTMAXBUTTON && !resizable)
+            color = theme::muted;
+        if (hovered == button)
         {
-            draw->AddLine({x - r, y - r}, {x + r, y + r}, theme::text, stroke);
-            draw->AddLine({x - r, y + r}, {x + r, y - r}, theme::text, stroke);
+            ImU32 fill = theme::captionHover;
+            if (button == HTCLOSE)
+            {
+                fill = pressed == button ? theme::closePressed : theme::closeHover;
+                color = theme::text;
+            }
+            else if (lightBackground)
+                fill = pressed == button ? theme::lightCaptionPressed : theme::lightCaptionHover;
+            const float inset = lightBackground ? std::round(3 * scale) : 0;
+            draw->AddRectFilled({left + inset, inset}, {left + buttonWidth - inset, h - inset},
+                                fill, lightBackground ? theme::rounding * scale : 0);
         }
-        else if (buttons[i] == HTMINBUTTON)
-            draw->AddLine({x - r, y}, {x + r, y}, theme::text, stroke);
+        if (button == HTCLOSE)
+        {
+            draw->AddLine({x - r, y - r}, {x + r, y + r}, color, stroke);
+            draw->AddLine({x - r, y + r}, {x + r, y - r}, color, stroke);
+        }
+        else if (button == HTMINBUTTON)
+            draw->AddLine({x - r, y}, {x + r, y}, color, stroke);
         else if (maximized)
         {
             const float d = std::round(2 * scale);
-            draw->AddRect({x - r + d, y - r}, {x + r, y + r - d}, theme::text, 0, stroke);
-            draw->AddRectFilled({x - r, y - r + d}, {x + r - d, y + r}, theme::menuBar);
-            draw->AddRect({x - r, y - r + d}, {x + r - d, y + r}, theme::text, 0, stroke);
+            draw->PathLineTo({x - r + d, y - r + d});
+            draw->PathLineTo({x - r + d, y - r});
+            draw->PathLineTo({x + r, y - r});
+            draw->PathLineTo({x + r, y + r - d});
+            draw->PathLineTo({x + r - d, y + r - d});
+            draw->PathStroke(color, stroke);
+            draw->AddRect({x - r, y - r + d}, {x + r - d, y + r}, color, 0, stroke);
         }
         else
-            draw->AddRect({x - r, y - r}, {x + r, y + r}, theme::text, 0, stroke);
+            draw->AddRect({x - r, y - r}, {x + r, y + r}, color, 0, stroke);
     }
 }
 #else
 void TitleBar::Attach(SDL_Window*) {}
-void TitleBar::Draw() {}
+void TitleBar::DrawButtons(ImDrawList*, bool) {}
 #endif
 } // namespace viametric::ui

@@ -32,6 +32,8 @@ void TestTheme()
               style.FontSizeBase == theme::fontSize && style.FontScaleDpi == scale, "window DPI");
         Check(ImGui::GetColorU32(ImGuiCol_CheckMark) == theme::accent &&
               ImGui::GetColorU32(ImGuiCol_TabSelectedOverline) == theme::accent, "shared accent");
+        Check(ImGui::GetColorU32(ImGuiCol_MenuBarBg) == ImGui::GetColorU32(ImGuiCol_WindowBg) &&
+              style.WindowBorderSize == 0 && style.FrameBorderSize == 0, "seamless title bar");
         PushFittedFont(60, 32);
         Check(ImGui::GetFontSize() == std::min(std::round(theme::fontSize * scale), 18.0f), "font fits the viewport");
         if (BeginWindow("##test", {}, io.DisplaySize))

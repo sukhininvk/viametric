@@ -16,8 +16,9 @@ class MapView
 public:
     explicit MapView(SDL_Renderer* renderer) : tiles_(renderer) {}
     void SetRenderer(SDL_Renderer* renderer) { tiles_.SetRenderer(renderer); }
-    void Draw(ImVec2 start, ImVec2 end, const Localization& strings,
-              const std::shared_ptr<const Telemetry>& data, double seconds);
+    // Returns whether map tiles were drawn over the dark placeholder.
+    bool Draw(ImVec2 start, ImVec2 end, const Localization& strings,
+              const std::shared_ptr<const Telemetry>& data, double seconds, float topInset);
 
 private:
     MapTiles tiles_;

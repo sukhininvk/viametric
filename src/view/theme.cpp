@@ -26,7 +26,7 @@ void ApplyTheme(float displayScale)
     c[ImGuiCol_TabSelected] = ImGui::ColorConvertU32ToFloat4(theme::panel);
     c[ImGuiCol_Button] = ImGui::ColorConvertU32ToFloat4(theme::toolbar);
     c[ImGuiCol_PopupBg] = ImGui::ColorConvertU32ToFloat4(theme::popup);
-    c[ImGuiCol_MenuBarBg] = ImGui::ColorConvertU32ToFloat4(theme::menuBar);
+    c[ImGuiCol_MenuBarBg] = c[ImGuiCol_WindowBg];
     c[ImGuiCol_FrameBg] = ImGui::ColorConvertU32ToFloat4(theme::field);
     c[ImGuiCol_Header] = ImGui::ColorConvertU32ToFloat4(theme::selection);
     c[ImGuiCol_ButtonHovered] = c[ImGuiCol_TabHovered] = c[ImGuiCol_HeaderHovered] =

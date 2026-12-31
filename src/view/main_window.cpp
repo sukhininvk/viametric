@@ -43,11 +43,11 @@ void TogglePlayback(VideoPlayer& player)
 void DrawVideo(ImVec2 start, ImVec2 end, VideoPlayer& player, const char* caption)
 {
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(start, end, theme::videoBackground);
     const float em = ImGui::GetFontSize();
     const float x = (start.x + end.x) / 2;
     if (auto* texture = player.Texture())
     {
+        draw->AddRectFilled(start, end, theme::videoBackground);
         const float scale = std::min((end.x - start.x) / texture->w, (end.y - start.y) / texture->h);
         const float w = texture->w * scale / 2;
         const float h = texture->h * scale / 2;
@@ -645,11 +645,15 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
     return mapHeight;
 }
 
-void DrawStatus(ImVec2 start, ImVec2 end, const char* source)
+void DrawStatus(float height, const char* source)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
-    draw->AddRectFilled({start.x, start.y + 1}, end, theme::panel);
+    const auto pos = ImGui::GetWindowPos();
+    const auto size = ImGui::GetWindowSize();
+    const ImVec2 end{pos.x + size.x, pos.y + size.y};
+    const ImVec2 start{pos.x, end.y - height};
+    draw->AddRectFilled(start, end, theme::panel);
     draw->PushClipRect(start, {end.x - em, end.y}, true);
     draw->AddText({start.x + em, start.y + 0.3f * em}, theme::muted, source);
     draw->PopClipRect();
@@ -725,20 +729,26 @@ void MainWindow::SetMapWindow(SDL_Renderer* renderer)
     mapMode_ = renderer ? MapMode::Detached : MapMode::Panel;
 }
 
-void MainWindow::DrawMap(ImVec2 start, ImVec2 end)
+bool MainWindow::DrawMap(ImVec2 start, ImVec2 end, float topInset)
 {
-    map_.Draw(start, end, strings_, player_.GetTelemetry(),
-              std::min(player_.Position(), player_.Duration() - 1e-6));
+    return map_.Draw(start, end, strings_, player_.GetTelemetry(),
+                     std::min(player_.Position(), player_.Duration() - 1e-6), topInset);
 }
 
 void MainWindow::DrawMapWindow()
 {
+    auto& titleBar = ui::TitleBar::Current();
     const auto* viewport = ImGui::GetMainViewport();
+    bool tilesVisible = false;
     ui::PushFittedFont(20, 11);
     if (ui::BeginWindow("##mapWindow", viewport->Pos, viewport->Size, {}, ImGuiWindowFlags_NoScrollWithMouse))
-        DrawMap(viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y});
+    {
+        const ImVec2 end{viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y};
+        tilesVisible = DrawMap(viewport->Pos, end, float(titleBar.minimumHeight));
+    }
     ImGui::End();
     ImGui::PopFont();
+    titleBar.DrawCaption(strings_.Get("viewer.map"), tilesVisible);
 }
 
 MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList& recordings, bool blocked)
@@ -748,15 +758,11 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, strings_.Get("app.title"),
                                  strings_.Get("player.saveError"), SDL_GetRenderWindow(renderer_));
     Action action = Action::None;
-    const auto* viewport = ImGui::GetMainViewport();
+    auto& titleBar = ui::TitleBar::Current();
     // Keep room for all three tabs and the chart legend on high-DPI displays.
     ui::PushFittedFont(60, 32);
     const float em = ImGui::GetFontSize();
-    ImVec2 padding = ImGui::GetStyle().FramePadding;
-    padding.y = std::max(padding.y, (titleBar_.minimumHeight - em) / 2);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
-    const float menuHeight = ImGui::GetFrameHeight();
-    if (ImGui::BeginMainMenuBar())
+    if (titleBar.BeginMenuBar())
     {
         ImGui::BeginDisabled(blocked || folderSelection_.valid());
         bool selectFolder = false;
@@ -767,7 +773,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
                 action = Action::Exit;
             ImGui::EndMenu();
         }
-        const float menuRight = viewport->Size.x - titleBar_.ButtonsWidth();
+        const float menuRight = ImGui::GetWindowWidth() - titleBar.ButtonsWidth();
         if (DrawDriveSelector(drives, recordings, strings_, menuRight) || selectFolder)
             folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
         if (ImGui::BeginMenu(strings_.Get("menu.settings")))
@@ -779,15 +785,13 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
             ImGui::EndMenu();
         }
         ImGui::EndDisabled();
-        titleBar_.Draw();
-        ImGui::EndMainMenuBar();
+        titleBar.EndMenuBar();
     }
-    ImGui::PopStyleVar();
 
-    const ImVec2 start = {viewport->Pos.x, viewport->Pos.y + menuHeight};
-    const ImVec2 size = {viewport->Size.x, viewport->Size.y - menuHeight};
-    if (ui::BeginWindow("##viewer", start, size))
+    if (titleBar.BeginContent("##viewer", theme::contentPadding))
     {
+        const auto start = ImGui::GetCursorScreenPos();
+        const auto size = ImGui::GetContentRegionAvail();
         const ImVec2 end = {start.x + size.x, start.y + size.y};
         float typeWidth = 0;
         for (const auto* key : recordingTypes)
@@ -796,12 +800,13 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
                                          typeWidth + ImGui::CalcTextSize("  999.9 MiB").x);
         const float rowWidth = textWidth + (previewWidth + 2.3f) * em + ImGui::GetStyle().ScrollbarSize;
         const float split = end.x - std::max(size.x * 0.22f, rowWidth);
-        const float statusY = end.y - 1.6f * em;
-        const float chartY = statusY - std::max(8 * em, size.y * 0.16f);
+        const float statusHeight = 1.6f * em;
+        const float panelBottom = end.y - statusHeight;
+        const float chartY = panelBottom - std::max(8 * em, size.y * 0.16f);
         const float controlsY = chartY - 3.8f * em;
         const int previous = selectedRow_;
         ImGui::BeginDisabled(blocked);
-        const float mapHeight = DrawSidebar({split + 2, start.y}, {end.x, statusY}, strings_, recordings,
+        const float mapHeight = DrawSidebar({split + 2, start.y}, {end.x, panelBottom}, strings_, recordings,
                                             thumbnails_, recordingTab_, selectedRow_, mapMode_, revealSelection_);
         revealSelection_ = false;
         const auto& items = TabItems(recordings.Items(), recordingTab_);
@@ -840,14 +845,14 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const char* caption = player_.Failed() ? strings_.Get("player.error") :
             selectedRow_ >= 0 ? items[selectedRow_].filename.c_str() : strings_.Get("viewer.noVideo");
         DrawVideo(start, {split, controlsY}, player_, caption);
-        DrawTelemetry({start.x, chartY}, {split, statusY}, strings_, player_);
+        DrawTelemetry({start.x, chartY}, {split, panelBottom}, strings_, player_);
         if (mapHeight > 0)
-            DrawMap({split + 2, statusY - mapHeight}, {end.x, statusY});
+            DrawMap({split + 2, panelBottom - mapHeight}, {end.x, panelBottom});
         ImGui::EndDisabled();
 
         const char* source = recordings.Root().empty()
             ? strings_.Get(drives.Items().empty() ? "drive.none" : "drive.choose") : recordings.Root().c_str();
-        DrawStatus({start.x, statusY}, end, source);
+        DrawStatus(statusHeight, source);
     }
     ImGui::End();
     ImGui::PopFont();
