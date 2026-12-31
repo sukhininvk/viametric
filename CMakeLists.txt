@@ -35,6 +35,7 @@ add_executable(viametric WIN32
     src/presenter/main_presenter.cpp
     src/view/main_window.cpp
     src/view/map_tiles.cpp
+    src/view/map_view.cpp
     src/view/thumbnail_cache.cpp
     src/view/recorder_settings_dialog.cpp
 )
