@@ -33,11 +33,11 @@ Point Project(GpsPosition position)
 
 // Ask for the destination tiles only, even when several wheel steps arrive
 // before the animation has settled. Intermediate levels come from memory.
-bool RequestTiles(MapTiles& tiles, int zoom, Point center, ImVec2 size, double tile)
+bool RequestTiles(MapTiles& tiles, int zoom, Point center, ImVec2 size, double world)
 {
     const int count = 1 << zoom;
-    const double halfWidth = size.x / (2 * tile);
-    const double halfHeight = size.y / (2 * tile);
+    const double halfWidth = size.x * count / (2 * world);
+    const double halfHeight = size.y * count / (2 * world);
     const int left = int(std::floor(center.x * count - halfWidth));
     const int top = std::max(0, int(std::floor(center.y * count - halfHeight)));
     bool ready = true;
@@ -277,10 +277,14 @@ bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
     const bool wheel = ImGui::IsItemHovered() && io.MouseWheel != 0;
     if (wheel)
         delta = io.MouseWheel > 0 ? 1 : -1;
-    // Keep the world tall enough to reach behind the floating caption at overview zoom.
-    const double minWorld = topInset > 0 ? size.y : 0;
+    // Longitude wraps, but the entire viewport must fit between the north and south edges.
+    const double minWorld = size.y;
     const auto worldAt = [&](double zoom) { return std::max(minWorld, tile * std::exp2(zoom)); };
-    const int minZoom = std::max(1, int(std::floor(std::log2(std::max(1.0, minWorld / tile)))));
+    const auto clampY = [&](double y, double world) {
+        const double halfHeight = size.y / (2 * world);
+        return std::clamp(y, halfHeight, 1.0 - halfHeight);
+    };
+    const int minZoom = std::clamp(int(std::floor(std::log2(minWorld / tile))), 1, 19);
     const int nextZoom = std::clamp(targetZoom_ + delta, minZoom, 19);
     if (nextZoom != targetZoom_)
     {
@@ -326,17 +330,17 @@ bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         centerY_ += anchorY_ * shift;
     }
     centerX_ -= std::floor(centerX_);
-    const double halfHeight = minWorld / (2 * world);
-    centerY_ = std::clamp(centerY_, halfHeight, 1.0 - halfHeight);
+    centerY_ = clampY(centerY_, world);
 
     draw->ChannelsSetCurrent(0);
     draw->AddRectFilled(start, end, theme::background);
     tiles_.BeginFrame((size_t(std::ceil(size.x / tile)) + 1) * (size_t(std::ceil(size.y / tile)) + 1));
     // The cursor's map coordinate stays fixed for the whole transition.
-    const double remaining = 1 / world - 1 / worldAt(targetZoom_);
+    const double targetWorld = worldAt(targetZoom_);
+    const double remaining = 1 / world - 1 / targetWorld;
     const Point destination{centerX_ + anchorX_ * remaining,
-                            std::clamp(centerY_ + anchorY_ * remaining, 0.0, 1.0)};
-    const bool ready = RequestTiles(tiles_, targetZoom_, destination, size, tile);
+                            clampY(centerY_ + anchorY_ * remaining, targetWorld)};
+    const bool ready = RequestTiles(tiles_, targetZoom_, destination, size, targetWorld);
     const bool loaded = DrawTiles(tiles_, start, end, mid, {centerX_, centerY_}, world, zoom_,
                                   !ready || zoom_ != targetZoom_);
     if (data)
