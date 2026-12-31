@@ -357,7 +357,7 @@ void DrawTraces(ImVec2 start, ImVec2 end, const Telemetry& data, double duration
             draw->AddCircleFilled({cursor, yAt((*current)[i])}, 0.22f * ImGui::GetFontSize(), axisColors[i]);
 }
 
-bool DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoPlayer& player)
+void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoPlayer& player)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
@@ -432,7 +432,6 @@ bool DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoP
     }
     if (available)
         DrawTraces({left, top}, {right, bottom}, *data, duration, time, range);
-    return speed.has_value();
 }
 
 void DrawMapIcon(float x, float y, float size, ImU32 color)
@@ -575,14 +574,13 @@ void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const
     ImGui::EndChild();
 }
 
-void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const RecordingList& recordings,
-                 ThumbnailCache& thumbnails, int& tab, int& selected, bool& mapOpen, bool reveal)
+float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const RecordingList& recordings,
+                  ThumbnailCache& thumbnails, int& tab, int& selected, MapMode& mapMode, bool reveal)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float width = end.x - start.x;
     const float row = 2.3f * em;
-    const float center = start.x + width / 2;
     draw->AddRectFilled(start, end, panel);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(64, 81, 99, 255));
@@ -610,7 +608,9 @@ void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const Re
     const float activeX = start.x + tab * tabWidth;
     draw->AddRectFilled({activeX, start.y + row - 2}, {activeX + tabWidth, start.y + row}, accent);
 
-    const float mapHeight = mapOpen ? (end.y - start.y - 2 * row) * 0.45f : 0;
+    const bool detached = mapMode == MapMode::Detached;
+    const bool expanded = mapMode == MapMode::Panel;
+    const float mapHeight = expanded ? (end.y - start.y - 2 * row) * 0.45f : 0;
     const float mapY = end.y - mapHeight - row;
     ImGui::PushID(tab);
     DrawRecordings({start.x, start.y + row}, {end.x, mapY}, strings, recordings,
@@ -618,37 +618,50 @@ void DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const Re
     ImGui::PopID();
     ImGui::SetCursorScreenPos({start.x, mapY});
     ImGui::PushStyleColor(ImGuiCol_Button, toolbar);
-    const bool toggle = ImGui::Button(strings.Get("viewer.map"), {width, row});
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar();
+    const float toggleWidth = detached ? width : width - row;
+    if (ImGui::Button(strings.Get(detached ? "map.dock" : "viewer.map"), {toggleWidth, row}))
+        mapMode = expanded ? MapMode::Collapsed : MapMode::Panel;
     const float y = mapY + row / 2;
     DrawMapIcon(start.x + 1.25f * em, y, em, accent);
-    const float x = end.x - 1.25f * em;
-    const float dy = (mapOpen ? 1 : -1) * 0.15f * em;
-    draw->AddLine({x - 0.35f * em, y - dy}, {x, y + dy}, muted, 2);
-    draw->AddLine({x, y + dy}, {x + 0.35f * em, y - dy}, muted, 2);
-    if (mapOpen)
+    if (!detached)
     {
-        draw->AddRectFilled({start.x, mapY + row}, end, IM_COL32(29, 36, 42, 255));
-        const float mid = end.y - mapHeight / 2;
-        DrawMapIcon(center, mid - em, 2 * em, muted);
-        CenterText(center, mid + 1.35f * em, strings.Get("viewer.noRoute"));
+        const float x = end.x - row - em;
+        const float dy = (expanded ? 1 : -1) * 0.15f * em;
+        draw->AddLine({x - 0.35f * em, y - dy}, {x, y + dy}, muted, 2);
+        draw->AddLine({x, y + dy}, {x + 0.35f * em, y - dy}, muted, 2);
+
+        ImGui::SetCursorScreenPos({end.x - row, mapY});
+        if (ImGui::Button("##detachMap", {row, row}))
+            mapMode = MapMode::Detached;
+        ImGui::SetItemTooltip("%s", strings.Get("map.detach"));
+        const ImU32 color = ImGui::IsItemHovered() ? IM_COL32_WHITE : muted;
+        const float cx = end.x - row / 2;
+        const float r = em * 0.45f;
+        const float stroke = std::max(1.5f, em * 0.1f);
+        draw->AddLine({end.x - row, mapY + 0.45f * em}, {end.x - row, mapY + row - 0.45f * em}, divider);
+        draw->PathLineTo({cx - 0.2f * r, y - r});
+        draw->PathLineTo({cx - r, y - r});
+        draw->PathLineTo({cx - r, y + r});
+        draw->PathLineTo({cx + r, y + r});
+        draw->PathLineTo({cx + r, y + 0.2f * r});
+        draw->PathStroke(color, stroke);
+        draw->AddLine({cx - 0.2f * r, y + 0.2f * r}, {cx + r, y - r}, color, stroke);
+        draw->AddLine({cx + 0.15f * r, y - r}, {cx + r, y - r}, color, stroke);
+        draw->AddLine({cx + r, y - r}, {cx + r, y - 0.15f * r}, color, stroke);
     }
-    if (toggle)
-        mapOpen = !mapOpen;
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar();
+    return mapHeight;
 }
 
-void DrawStatus(ImVec2 start, ImVec2 end, const char* source, const Localization& strings, bool hasGps)
+void DrawStatus(ImVec2 start, ImVec2 end, const char* source)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
-    const char* gps = strings.Get(hasGps ? "viewer.gps" : "viewer.noGps");
-    const float gpsX = end.x - em - ImGui::CalcTextSize(gps).x;
     draw->AddRectFilled({start.x, start.y + 1}, end, panel);
-    draw->PushClipRect(start, {gpsX - em, end.y}, true);
+    draw->PushClipRect(start, {end.x - em, end.y}, true);
     draw->AddText({start.x + em, start.y + 0.3f * em}, muted, source);
     draw->PopClipRect();
-    draw->AddText({gpsX, start.y + 0.3f * em}, muted, gps);
 }
 
 std::future<std::string> SelectFolder(SDL_Window* window)
@@ -728,6 +741,35 @@ void MainWindow::ApplyStyle(float displayScale)
     }
 }
 
+void MainWindow::SetMapWindow(SDL_Renderer* renderer)
+{
+    map_.SetRenderer(renderer ? renderer : renderer_);
+    mapMode_ = renderer ? MapMode::Detached : MapMode::Panel;
+}
+
+void MainWindow::DrawMap(ImVec2 start, ImVec2 end)
+{
+    map_.Draw(start, end, strings_, player_.GetTelemetry(),
+              std::min(player_.Position(), player_.Duration() - 1e-6));
+}
+
+void MainWindow::DrawMapWindow()
+{
+    const auto* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->Pos);
+    ImGui::SetNextWindowSize(viewport->Size);
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    ImGui::PushFont(nullptr, std::min({15.0f, viewport->Size.x / (20 * scale), viewport->Size.y / (11 * scale)}));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+    if (ImGui::Begin("##mapWindow", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse))
+        DrawMap(viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y});
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::PopFont();
+}
+
 MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList& recordings, bool blocked)
 {
     thumbnails_.BeginFrame(recordings.Loading() || recordings.Root().empty());
@@ -802,8 +844,8 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const float controlsY = chartY - 3.8f * em;
         const int previous = selectedRow_;
         ImGui::BeginDisabled(blocked);
-        DrawSidebar({split + 2, start.y}, {end.x, statusY}, strings_, recordings,
-                    thumbnails_, recordingTab_, selectedRow_, mapOpen_, revealSelection_);
+        const float mapHeight = DrawSidebar({split + 2, start.y}, {end.x, statusY}, strings_, recordings,
+                                            thumbnails_, recordingTab_, selectedRow_, mapMode_, revealSelection_);
         revealSelection_ = false;
         const auto& items = TabItems(recordings.Items(), recordingTab_);
         const int count = static_cast<int>(items.size());
@@ -841,12 +883,14 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const char* caption = player_.Failed() ? strings_.Get("player.error") :
             selectedRow_ >= 0 ? items[selectedRow_].filename.c_str() : strings_.Get("viewer.noVideo");
         DrawVideo(start, {split, controlsY}, player_, caption);
-        const bool hasGps = DrawTelemetry({start.x, chartY}, {split, statusY}, strings_, player_);
+        DrawTelemetry({start.x, chartY}, {split, statusY}, strings_, player_);
+        if (mapHeight > 0)
+            DrawMap({split + 2, statusY - mapHeight}, {end.x, statusY});
         ImGui::EndDisabled();
 
         const char* source = recordings.Root().empty()
             ? strings_.Get(drives.Items().empty() ? "drive.none" : "drive.choose") : recordings.Root().c_str();
-        DrawStatus({start.x, statusY}, end, source, strings_, hasGps);
+        DrawStatus({start.x, statusY}, end, source);
     }
     ImGui::End();
     ImGui::PopStyleVar();

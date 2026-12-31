@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -16,7 +17,9 @@ namespace viametric
 {
 namespace
 {
-SDL_Rect DialogBounds(SDL_Window* parent, float scale)
+enum class WindowKind { Player, Settings, Map };
+
+SDL_Rect WindowBounds(SDL_Window* parent, float scale, WindowKind kind)
 {
     SDL_Rect bounds{};
     SDL_GetWindowPosition(parent, &bounds.x, &bounds.y);
@@ -27,8 +30,8 @@ SDL_Rect DialogBounds(SDL_Window* parent, float scale)
 
     // Leave space for the native title bar, including on high-DPI laptop displays.
     const int margin = std::min({static_cast<int>(40 * scale), work.w / 4, work.h / 4});
-    const int width = std::min(static_cast<int>(672 * scale), work.w - margin);
-    const int height = std::min(static_cast<int>(500 * scale), work.h - 2 * margin);
+    const int width = std::min(static_cast<int>((kind == WindowKind::Map ? 800 : 672) * scale), work.w - margin);
+    const int height = std::min(static_cast<int>((kind == WindowKind::Map ? 600 : 500) * scale), work.h - 2 * margin);
     const int x = std::clamp(bounds.x + (bounds.w - width) / 2, work.x, work.x + work.w - width);
     const int y = std::clamp(bounds.y + (bounds.h - height) / 2, work.y + margin, work.y + work.h - height);
     return {x, y, width, height};
@@ -41,18 +44,20 @@ struct FrameRenderer
     FrameRenderer(const FrameRenderer&) = delete;
     FrameRenderer& operator=(const FrameRenderer&) = delete;
 
-    MainPresenter* presenter = nullptr;
+    std::function<void()> present;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     ImGuiContext* context = nullptr;
     bool platformReady = false;
     bool rendererReady = false;
-    bool modal = false;
+    bool watchingResize = false;
     bool vsync = false;
     bool drawing = false;
 
     ~FrameRenderer()
     {
+        if (watchingResize)
+            SDL_RemoveEventWatch(OnLiveResize, this);
         if (context)
         {
             ImGui::SetCurrentContext(context);
@@ -68,23 +73,23 @@ struct FrameRenderer
             SDL_DestroyWindow(window);
     }
 
-    bool Create(const Localization& strings, SDL_Window* parent = nullptr)
+    bool Create(const Localization& strings, WindowKind kind = WindowKind::Player, SDL_Window* parent = nullptr)
     {
-        modal = parent != nullptr;
+        const bool modal = kind == WindowKind::Settings;
         const auto display = parent ? SDL_GetDisplayForWindow(parent) : SDL_GetPrimaryDisplay();
         const float scale = std::max(1.0f, SDL_GetDisplayContentScale(display));
-        const SDL_Rect bounds = modal ? DialogBounds(parent, scale) : SDL_Rect{0, 0, 1080, 640};
+        const SDL_Rect bounds = parent ? WindowBounds(parent, scale, kind) : SDL_Rect{0, 0, 1080, 640};
         const auto flags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | (modal ? 0 : SDL_WINDOW_RESIZABLE);
-        const char* title = strings.Get(modal ? "settings.title" : "app.title");
+        const char* title = strings.Get(modal ? "settings.title" : kind == WindowKind::Map ? "viewer.map" : "app.title");
         if (!SDL_CreateWindowAndRenderer(title, bounds.w, bounds.h, flags, &window, &renderer))
             return false;
-        if (modal)
-        {
-            if (!SDL_SetWindowParent(window, parent) || !SDL_SetWindowModal(window, true))
-                return false;
+        if (modal && (!SDL_SetWindowParent(window, parent) || !SDL_SetWindowModal(window, true)))
+            return false;
+        if (parent)
             SDL_SetWindowPosition(window, bounds.x, bounds.y);
-        }
-        else
+        if (kind == WindowKind::Map)
+            SDL_SetWindowMinimumSize(window, 320, 240);
+        if (kind == WindowKind::Player)
             SDL_SetWindowMinimumSize(window, bounds.w, bounds.h);
 
         context = ImGui::CreateContext();
@@ -109,6 +114,12 @@ struct FrameRenderer
         return SDL_ShowWindow(window);
     }
 
+    bool WatchResize()
+    {
+        watchingResize = SDL_AddEventWatch(OnLiveResize, this);
+        return watchingResize;
+    }
+
     void ProcessEvent(const SDL_Event& event)
     {
         ImGui::SetCurrentContext(context);
@@ -130,10 +141,7 @@ struct FrameRenderer
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        if (modal)
-            presenter->PresentSettings();
-        else
-            presenter->Present();
+        present();
         ImGui::Render();
 
         const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
@@ -205,13 +213,20 @@ int Application::Run()
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, strings_.Get("app.title"), SDL_GetError(), nullptr);
         return EXIT_FAILURE;
     }
-    // The view owns textures that must be released before the renderer.
+    // Both renderers must outlive the view, including when exiting with
+    // the map detached and its textures still owned by the map window.
+    std::optional<FrameRenderer> mapWindow;
     MainWindow view(strings_, frame.renderer);
     MainPresenter presenter(view);
-    frame.presenter = &presenter;
+    frame.present = [&] { presenter.Present(); };
     std::optional<FrameRenderer> dialog;
-    if (!SDL_AddEventWatch(FrameRenderer::OnLiveResize, &frame))
+    if (!frame.WatchResize())
         return EXIT_FAILURE;
+
+    auto dockMap = [&] {
+        view.SetMapWindow(nullptr);
+        mapWindow.reset();
+    };
 
     while (!presenter.ExitRequested())
     {
@@ -240,24 +255,55 @@ int Application::Run()
                 else
                     dialog->ProcessEvent(event);
             }
+            else if (mapWindow && target == mapWindow->window)
+            {
+                if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+                    dockMap();
+                else
+                    mapWindow->ProcessEvent(event);
+            }
             else
                 frame.ProcessEvent(event);
         }
         if (quit)
             break;
 
-        if (SDL_GetWindowFlags(frame.window) & SDL_WINDOW_MINIMIZED)
+        const bool minimized = SDL_GetWindowFlags(frame.window) & SDL_WINDOW_MINIMIZED;
+        if (minimized)
         {
             view.PausePlayback();
-            SDL_WaitEventTimeout(nullptr, 100);
-            continue;
+            if (!dialog && (!mapWindow || (SDL_GetWindowFlags(mapWindow->window) & SDL_WINDOW_MINIMIZED)))
+            {
+                SDL_WaitEventTimeout(nullptr, 100);
+                continue;
+            }
         }
+        else
+            frame.Draw(!dialog);
 
-        frame.Draw(!dialog);
+        if (view.MapDetached() && !mapWindow)
+        {
+            mapWindow.emplace().present = [&] { view.DrawMapWindow(); };
+            if (mapWindow->Create(strings_, WindowKind::Map, frame.window))
+            {
+                view.SetMapWindow(mapWindow->renderer);
+                mapWindow->WatchResize();
+            }
+            else
+            {
+                const std::string error = SDL_GetError();
+                dockMap();
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, strings_.Get("viewer.map"), error.c_str(), frame.window);
+            }
+        }
+        if (mapWindow && !view.MapDetached())
+            dockMap();
+        if (mapWindow && !(SDL_GetWindowFlags(mapWindow->window) & SDL_WINDOW_MINIMIZED))
+            mapWindow->Draw(minimized && !dialog);
         if (presenter.SettingsOpen() && !dialog)
         {
-            dialog.emplace().presenter = &presenter;
-            if (!dialog->Create(strings_, frame.window))
+            dialog.emplace().present = [&] { presenter.PresentSettings(); };
+            if (!dialog->Create(strings_, WindowKind::Settings, frame.window))
             {
                 const std::string error = SDL_GetError();
                 presenter.CancelSettings();
@@ -274,10 +320,10 @@ int Application::Run()
         }
 
         const Uint64 elapsed = SDL_GetTicks() - start;
-        if (!(dialog ? dialog->vsync : frame.vsync) && elapsed < 16)
+        const bool vsync = dialog ? dialog->vsync : minimized ? mapWindow && mapWindow->vsync : frame.vsync;
+        if (!vsync && elapsed < 16)
             SDL_Delay(static_cast<Uint32>(16 - elapsed));
     }
-    SDL_RemoveEventWatch(FrameRenderer::OnLiveResize, &frame);
     return EXIT_SUCCESS;
 }
 } // namespace viametric
