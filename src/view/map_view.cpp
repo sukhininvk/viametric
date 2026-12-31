@@ -33,11 +33,11 @@ Point Project(GpsPosition position)
 
 // Ask for the destination tiles only, even when several wheel steps arrive
 // before the animation has settled. Intermediate levels come from memory.
-bool RequestTiles(MapTiles& tiles, int zoom, Point center, ImVec2 size, double tile)
+bool RequestTiles(MapTiles& tiles, int zoom, Point center, ImVec2 size, double world)
 {
     const int count = 1 << zoom;
-    const double halfWidth = size.x / (2 * tile);
-    const double halfHeight = size.y / (2 * tile);
+    const double halfWidth = size.x * count / (2 * world);
+    const double halfHeight = size.y * count / (2 * world);
     const int left = int(std::floor(center.x * count - halfWidth));
     const int top = std::max(0, int(std::floor(center.y * count - halfHeight)));
     bool ready = true;
@@ -265,14 +265,22 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
     const bool wheel = ImGui::IsItemHovered() && io.MouseWheel != 0;
     if (wheel)
         delta = io.MouseWheel > 0 ? 1 : -1;
-    const int nextZoom = std::clamp(targetZoom_ + delta, 1, 19);
+    // Longitude wraps, but the entire viewport must fit between the north and south edges.
+    const double minWorld = size.y;
+    const auto worldAt = [&](double zoom) { return std::max(minWorld, tile * std::exp2(zoom)); };
+    const auto clampY = [&](double y, double world) {
+        const double halfHeight = size.y / (2 * world);
+        return std::clamp(y, halfHeight, 1.0 - halfHeight);
+    };
+    const int minZoom = std::clamp(int(std::floor(std::log2(minWorld / tile))), 1, 19);
+    const int nextZoom = std::clamp(targetZoom_ + delta, minZoom, 19);
     if (nextZoom != targetZoom_)
     {
         targetZoom_ = nextZoom;
         anchorX_ = wheel ? io.MousePos.x - mid.x : 0;
         anchorY_ = wheel ? io.MousePos.y - mid.y : 0;
     }
-    const double previousWorld = tile * std::exp2(zoom_);
+    const double previousWorld = worldAt(zoom_);
     // Critically damped motion in zoom levels keeps the scale continuous
     // across wheel events, independent of frame rate.
     constexpr double rate = 30;
@@ -286,7 +294,7 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         zoom_ = targetZoom_;
         zoomVelocity_ = 0;
     }
-    const double world = tile * std::exp2(zoom_);
+    const double world = worldAt(zoom_);
     const auto drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0);
     if ((ImGui::IsItemActive() || ImGui::IsItemDeactivated()) && (drag.x != 0 || drag.y != 0))
     {
@@ -310,16 +318,17 @@ void MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         centerY_ += anchorY_ * shift;
     }
     centerX_ -= std::floor(centerX_);
-    centerY_ = std::clamp(centerY_, 0.0, 1.0);
+    centerY_ = clampY(centerY_, world);
 
     draw->ChannelsSetCurrent(0);
     draw->AddRectFilled(start, end, theme::mapBackground);
     tiles_.BeginFrame((size_t(std::ceil(size.x / tile)) + 1) * (size_t(std::ceil(size.y / tile)) + 1));
     // The cursor's map coordinate stays fixed for the whole transition.
-    const double remaining = 1 / world - 1 / (tile * (1 << targetZoom_));
+    const double targetWorld = worldAt(targetZoom_);
+    const double remaining = 1 / world - 1 / targetWorld;
     const Point destination{centerX_ + anchorX_ * remaining,
-                            std::clamp(centerY_ + anchorY_ * remaining, 0.0, 1.0)};
-    const bool ready = RequestTiles(tiles_, targetZoom_, destination, size, tile);
+                            clampY(centerY_ + anchorY_ * remaining, targetWorld)};
+    const bool ready = RequestTiles(tiles_, targetZoom_, destination, size, targetWorld);
     const bool loaded = DrawTiles(tiles_, start, end, mid, {centerX_, centerY_}, world, zoom_,
                                   !ready || zoom_ != targetZoom_);
     if (data)
