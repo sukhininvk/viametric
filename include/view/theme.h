@@ -7,6 +7,7 @@ namespace viametric::theme
 // Shared palette (red, green, blue, alpha).
 inline constexpr ImU32 background = IM_COL32(29, 29, 29, 255);
 inline constexpr ImU32 panel = IM_COL32(42, 46, 51, 255);
+inline constexpr ImU32 panelBorder = IM_COL32(67, 72, 78, 255);
 inline constexpr ImU32 toolbar = IM_COL32(52, 57, 63, 255);
 inline constexpr ImU32 popup = IM_COL32(23, 31, 41, 255);
 inline constexpr ImU32 captionHover = IM_COL32(255, 255, 255, 36);
@@ -53,7 +54,8 @@ inline constexpr int titleBarHeight = 32;
 inline constexpr int captionButtonWidth = 46;
 inline constexpr ImVec2 framePadding{7, 5};
 inline constexpr ImVec2 itemSpacing{8, 4};
-inline constexpr ImVec2 contentPadding{6, 6};
+inline constexpr float panelGap = 4;
+inline constexpr float panelRounding = 6;
 inline constexpr ImVec2 dialogPadding{16, 12};
 inline constexpr float rounding = 4;
 inline constexpr float tabRounding = 0;

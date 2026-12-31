@@ -29,6 +29,7 @@ void TestTheme()
         ImGui::NewFrame();
         const auto& style = ImGui::GetStyle();
         Check(style.FrameRounding == std::trunc(theme::rounding * scale) &&
+              style.ChildRounding == std::trunc(theme::panelRounding * scale) &&
               style.FontSizeBase == theme::fontSize && style.FontScaleDpi == scale, "window DPI");
         Check(ImGui::GetColorU32(ImGuiCol_CheckMark) == theme::accent &&
               ImGui::GetColorU32(ImGuiCol_TabSelectedOverline) == theme::accent, "shared accent");

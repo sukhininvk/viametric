@@ -26,6 +26,30 @@ namespace
 constexpr const char* recordingTypes[] = {"recordings.normal", "recordings.manual", "recordings.event",
                                           "recordings.parking", "recordings.photo"};
 
+void DrawPanel(ImVec2 start, ImVec2 end, ImU32 color)
+{
+    auto* draw = ImGui::GetWindowDrawList();
+    const auto& style = ImGui::GetStyle();
+    draw->AddRectFilled(start, end, color, style.ChildRounding);
+    draw->AddRect(start, end, theme::panelBorder, style.ChildRounding, style.ChildBorderSize);
+}
+
+// SDL video, map tiles and buttons draw right up to the rectangular clip bounds.
+// Clip the outside stroke to that rectangle so it masks only the corners.
+void FramePanel(ImVec2 start, ImVec2 end)
+{
+    auto* draw = ImGui::GetWindowDrawList();
+    const auto& style = ImGui::GetStyle();
+    const float r = style.ChildRounding;
+    if (r > 0)
+    {
+        draw->PushClipRect(start, end, true);
+        draw->AddRect(start, end, theme::background, r, r, ImDrawFlags_StrokeOutside);
+        draw->PopClipRect();
+    }
+    draw->AddRect(start, end, theme::panelBorder, r, style.ChildBorderSize);
+}
+
 void CenterText(float x, float y, const char* text, ImU32 color = theme::muted)
 {
     const ImVec2 size = ImGui::CalcTextSize(text);
@@ -45,9 +69,9 @@ void DrawVideo(ImVec2 start, ImVec2 end, VideoPlayer& player, const char* captio
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float x = (start.x + end.x) / 2;
+    draw->AddRectFilled(start, end, theme::videoBackground);
     if (auto* texture = player.Texture())
     {
-        draw->AddRectFilled(start, end, theme::videoBackground);
         const float scale = std::min((end.x - start.x) / texture->w, (end.y - start.y) / texture->h);
         const float w = texture->w * scale / 2;
         const float h = texture->h * scale / 2;
@@ -198,9 +222,8 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float y = end.y - 1.1f * em;
-    draw->AddRectFilled(start, end, theme::background);
+    draw->AddRectFilled(start, end, theme::panel);
     DrawTimeline(start, end, player);
-    draw->AddRectFilled({start.x, start.y + 1.6f * em}, {end.x, end.y - 1}, theme::panel);
 
     PlaybackAction action = PlaybackAction::None;
     const float r = 0.4f * em;
@@ -354,13 +377,13 @@ void DrawTraces(ImVec2 start, ImVec2 end, const Telemetry& data, double duration
             draw->AddCircleFilled({cursor, yAt((*current)[i])}, 0.22f * ImGui::GetFontSize(), theme::axis[i]);
 }
 
-void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoPlayer& player)
+void DrawTelemetry(ImVec2 start, ImVec2 end, float gap, const Localization& strings, VideoPlayer& player)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float split = end.x - 8 * em;
     const float left = start.x + 3.5f * em;
-    const float right = split - em;
+    const float right = split - gap - em;
     const float top = start.y + 2.5f * em;
     const float bottom = end.y - em;
     const auto data = player.GetTelemetry();
@@ -378,11 +401,11 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoP
     const double time = std::min(player.Position(), duration - 1e-6);
     const auto speed = available ? data->SpeedAt(time) : std::nullopt;
     const auto current = available ? data->AccelerationAt(time) : std::nullopt;
-    draw->AddRectFilled(start, end, theme::toolbar);
-    draw->AddLine({split, start.y}, {split, end.y}, theme::background);
+    DrawPanel(start, {split - gap, end.y}, theme::toolbar);
+    DrawPanel({split, start.y}, end, theme::toolbar);
     const float speedX = (split + end.x) / 2;
     CenterText(speedX, start.y + 1.15f * em, strings.Get("viewer.speed"));
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme::speedScale);
+    ImGui::PushFont(nullptr, em * theme::speedScale / ImGui::GetStyle().FontScaleDpi);
     CenterText(speedX, (start.y + end.y) / 2, speed ? std::to_string(*speed).c_str() : "--",
                speed ? theme::text : theme::muted);
     ImGui::PopFont();
@@ -568,14 +591,25 @@ void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const
     ImGui::EndChild();
 }
 
-float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const RecordingList& recordings,
-                  ThumbnailCache& thumbnails, int& tab, int& selected, MapMode& mapMode, bool reveal)
+struct MapPanel
+{
+    float top;
+    float contentY;
+};
+
+MapPanel DrawSidebar(ImVec2 start, ImVec2 end, float gap, const Localization& strings, const RecordingList& recordings,
+                     ThumbnailCache& thumbnails, int& tab, int& selected, MapMode& mapMode, bool reveal)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float width = end.x - start.x;
-    const float row = 2.3f * em;
-    draw->AddRectFilled(start, end, theme::panel);
+    const float row = std::round(2.3f * em);
+    const bool detached = mapMode == MapMode::Detached;
+    const bool expanded = mapMode == MapMode::Panel;
+    const float mapHeight = expanded ? std::round((end.y - start.y - gap - 2 * row) * 0.45f) : 0;
+    const float mapY = end.y - mapHeight - row;
+    const ImVec2 listEnd{end.x, mapY - gap};
+    draw->AddRectFilled(start, listEnd, theme::panel);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().TabRounding);
     struct Tab
     {
@@ -589,7 +623,7 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
     {
         const float x = start.x + i * tabWidth;
         ImGui::SetCursorScreenPos({x, start.y});
-        ImGui::PushStyleColor(ImGuiCol_Button, tab == i ? theme::panel : theme::background);
+        ImGui::PushStyleColor(ImGuiCol_Button, tab == i ? theme::panel : theme::toolbar);
         if (ImGui::Button(strings.Get(tabs[i].title), {tabWidth, row}) && tab != i)
         {
             tab = i;
@@ -599,17 +633,20 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
     }
     const float activeX = start.x + tab * tabWidth;
     ImGui::PopStyleVar();
-    const float indicator = ImGui::GetStyle().TabBarOverlineSize;
-    draw->AddRectFilled({activeX, start.y}, {activeX + tabWidth, start.y + indicator}, theme::accent);
+    const auto& style = ImGui::GetStyle();
+    const float border = style.ChildBorderSize;
+    const float indicator = style.TabBarOverlineSize;
+    draw->AddRectFilled({activeX + style.ChildRounding, start.y + border},
+                        {activeX + tabWidth - style.ChildRounding, start.y + border + indicator}, theme::accent);
 
-    const bool detached = mapMode == MapMode::Detached;
-    const bool expanded = mapMode == MapMode::Panel;
-    const float mapHeight = expanded ? (end.y - start.y - 2 * row) * 0.45f : 0;
-    const float mapY = end.y - mapHeight - row;
+    // Child windows render after the parent, so keep the scrollbar inside the frame.
     ImGui::PushID(tab);
-    DrawRecordings({start.x, start.y + row}, {end.x, mapY}, strings, recordings,
-                   thumbnails, tab, tabs[tab].empty, selected, reveal);
+    DrawRecordings({start.x + border, start.y + row}, {listEnd.x - border, listEnd.y - style.ChildRounding},
+                   strings, recordings, thumbnails, tab, tabs[tab].empty, selected, reveal);
     ImGui::PopID();
+    FramePanel(start, listEnd);
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0);
     ImGui::SetCursorScreenPos({start.x, mapY});
     const float toggleWidth = detached ? width : width - row;
     if (ImGui::Button(strings.Get(detached ? "map.dock" : "viewer.map"), {toggleWidth, row}))
@@ -642,7 +679,8 @@ float DrawSidebar(ImVec2 start, ImVec2 end, const Localization& strings, const R
         draw->AddLine({cx + 0.15f * r, y - r}, {cx + r, y - r}, color, stroke);
         draw->AddLine({cx + r, y - r}, {cx + r, y - 0.15f * r}, color, stroke);
     }
-    return mapHeight;
+    ImGui::PopStyleVar();
+    return {mapY, mapY + row};
 }
 
 void DrawStatus(float height, const char* source)
@@ -788,26 +826,30 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         titleBar.EndMenuBar();
     }
 
-    if (titleBar.BeginContent("##viewer", theme::contentPadding))
+    if (titleBar.BeginContent("##viewer", {theme::panelGap, theme::panelGap}))
     {
         const auto start = ImGui::GetCursorScreenPos();
         const auto size = ImGui::GetContentRegionAvail();
+        const auto& style = ImGui::GetStyle();
+        const float gap = std::round(theme::panelGap * style.FontScaleDpi);
         const ImVec2 end = {start.x + size.x, start.y + size.y};
         float typeWidth = 0;
         for (const auto* key : recordingTypes)
             typeWidth = std::max(typeWidth, ImGui::CalcTextSize(strings_.Get(key)).x);
         const float textWidth = std::max(ImGui::CalcTextSize("2000-00-00 00:00:00").x,
                                          typeWidth + ImGui::CalcTextSize("  999.9 MiB").x);
-        const float rowWidth = textWidth + (previewWidth + 2.3f) * em + ImGui::GetStyle().ScrollbarSize;
-        const float split = end.x - std::max(size.x * 0.22f, rowWidth);
+        const float rowWidth = textWidth + (previewWidth + 2.3f) * em + style.ScrollbarSize + 2 * style.ChildBorderSize;
+        const float sidebarX = end.x - std::ceil(std::max(size.x * 0.22f, rowWidth));
+        const float split = sidebarX - gap;
         const float statusHeight = 1.6f * em;
-        const float panelBottom = end.y - statusHeight;
-        const float chartY = panelBottom - std::max(8 * em, size.y * 0.16f);
-        const float controlsY = chartY - 3.8f * em;
+        const float panelBottom = end.y - std::round(statusHeight);
+        const float chartY = panelBottom - std::round(std::max(8 * em, size.y * 0.16f));
+        const ImVec2 playerEnd{split, chartY - gap};
+        const float controlsY = playerEnd.y - std::round(3.8f * em);
         const int previous = selectedRow_;
         ImGui::BeginDisabled(blocked);
-        const float mapHeight = DrawSidebar({split + 2, start.y}, {end.x, panelBottom}, strings_, recordings,
-                                            thumbnails_, recordingTab_, selectedRow_, mapMode_, revealSelection_);
+        const auto mapPanel = DrawSidebar({sidebarX, start.y}, {end.x, panelBottom}, gap, strings_, recordings,
+                                          thumbnails_, recordingTab_, selectedRow_, mapMode_, revealSelection_);
         revealSelection_ = false;
         const auto& items = TabItems(recordings.Items(), recordingTab_);
         const int count = static_cast<int>(items.size());
@@ -831,7 +873,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
             ++selectedRow_;
             revealSelection_ = true;
         }
-        const auto playback = DrawPlayback({start.x, controlsY}, {split, chartY}, strings_, player_,
+        const auto playback = DrawPlayback({start.x, controlsY}, playerEnd, strings_, player_,
                                            video ? selectedRow_ : -1, count, saving_.valid(), autoplay_);
         if (playback == PlaybackAction::Previous || playback == PlaybackAction::Next)
         {
@@ -845,9 +887,11 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const char* caption = player_.Failed() ? strings_.Get("player.error") :
             selectedRow_ >= 0 ? items[selectedRow_].filename.c_str() : strings_.Get("viewer.noVideo");
         DrawVideo(start, {split, controlsY}, player_, caption);
-        DrawTelemetry({start.x, chartY}, {split, panelBottom}, strings_, player_);
-        if (mapHeight > 0)
-            DrawMap({split + 2, panelBottom - mapHeight}, {end.x, panelBottom});
+        FramePanel(start, playerEnd);
+        DrawTelemetry({start.x, chartY}, {split, panelBottom}, gap, strings_, player_);
+        if (mapPanel.contentY < panelBottom)
+            DrawMap({sidebarX, mapPanel.contentY}, {end.x, panelBottom});
+        FramePanel({sidebarX, mapPanel.top}, {end.x, panelBottom});
         ImGui::EndDisabled();
 
         const char* source = recordings.Root().empty()

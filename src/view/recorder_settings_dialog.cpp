@@ -148,7 +148,11 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
             ImGui::PopStyleColor();
         }
         const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + 2;
-        if (ImGui::BeginChild("##content", {0, -footer}) && editable)
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::panel);
+        ImGui::PushStyleColor(ImGuiCol_Border, theme::panelBorder);
+        const bool visible = ImGui::BeginChild("##content", {0, -footer}, ImGuiChildFlags_Borders);
+        ImGui::PopStyleColor(2);
+        if (visible && editable)
             DrawTabs(strings_, settings, firmwareVersion);
         ImGui::EndChild();
         ImGui::Separator();

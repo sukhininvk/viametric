@@ -12,6 +12,7 @@ void ApplyTheme(float displayScale)
     style.FramePadding = theme::framePadding;
     style.ItemSpacing = theme::itemSpacing;
     style.FrameRounding = style.PopupRounding = style.GrabRounding = style.ImageRounding = theme::rounding;
+    style.ChildRounding = theme::panelRounding;
     style.TabRounding = theme::tabRounding;
     style.TabBarOverlineSize = theme::tabIndicator;
     style.ScrollbarSize = theme::scrollbarSize;
