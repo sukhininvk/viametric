@@ -2,6 +2,7 @@
 #include "presenter/main_presenter.h"
 #include "view/main_window.h"
 #include "view/theme.h"
+#include "view/title_bar.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -46,6 +47,7 @@ struct FrameRenderer
     FrameRenderer& operator=(const FrameRenderer&) = delete;
 
     std::function<void()> present;
+    ui::TitleBar titleBar;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     ImGuiContext* context = nullptr;
@@ -91,7 +93,10 @@ struct FrameRenderer
         if (kind == WindowKind::Map)
             SDL_SetWindowMinimumSize(window, 320, 240);
         if (kind == WindowKind::Player)
+        {
             SDL_SetWindowMinimumSize(window, bounds.w, bounds.h);
+            titleBar.Attach(window);
+        }
 
         context = ImGui::CreateContext();
         ImGui::SetCurrentContext(context);
@@ -218,7 +223,7 @@ int Application::Run()
     // Both renderers must outlive the view, including when exiting with
     // the map detached and its textures still owned by the map window.
     std::optional<FrameRenderer> mapWindow;
-    MainWindow view(strings_, frame.renderer);
+    MainWindow view(strings_, frame.renderer, frame.titleBar);
     MainPresenter presenter(view);
     frame.present = [&] { presenter.Present(); };
     std::optional<FrameRenderer> dialog;

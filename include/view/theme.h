@@ -10,6 +10,8 @@ inline constexpr ImU32 panel = IM_COL32(42, 46, 51, 255);
 inline constexpr ImU32 toolbar = IM_COL32(52, 57, 63, 255);
 inline constexpr ImU32 popup = IM_COL32(23, 31, 41, 255);
 inline constexpr ImU32 menuBar = IM_COL32(33, 77, 110, 255);
+inline constexpr ImU32 captionHover = IM_COL32(255, 255, 255, 36);
+inline constexpr ImU32 closeHover = IM_COL32(196, 43, 28, 255);
 inline constexpr ImU32 field = IM_COL32(41, 56, 74, 255);
 inline constexpr ImU32 text = IM_COL32(255, 255, 255, 255);
 inline constexpr ImU32 muted = IM_COL32(163, 172, 182, 255);
@@ -43,6 +45,8 @@ inline constexpr ImU32 vehicleShade = IM_COL32(0, 40, 128, 90);
 
 // Dimensions in pixels at 100% display scale.
 inline constexpr float fontSize = 15;
+inline constexpr int titleBarHeight = 32;
+inline constexpr int captionButtonWidth = 46;
 inline constexpr ImVec2 framePadding{7, 5};
 inline constexpr ImVec2 itemSpacing{8, 4};
 inline constexpr ImVec2 dialogPadding{16, 12};

@@ -9,6 +9,7 @@
 
 namespace viametric
 {
+namespace ui { struct TitleBar; }
 class Localization;
 class RecordingList;
 class RemovableDrives;
@@ -28,8 +29,9 @@ public:
         Exit
     };
 
-    MainWindow(const Localization& strings, SDL_Renderer* renderer)
-        : strings_(strings), renderer_(renderer), thumbnails_(renderer), player_(renderer), map_(renderer) {}
+    MainWindow(const Localization& strings, SDL_Renderer* renderer, ui::TitleBar& titleBar)
+        : strings_(strings), renderer_(renderer), titleBar_(titleBar), thumbnails_(renderer),
+          player_(renderer), map_(renderer) {}
     void PausePlayback() { player_.Pause(); }
     bool MapDetached() const { return mapMode_ == MapMode::Detached; }
     void SetMapWindow(SDL_Renderer* renderer);
@@ -42,6 +44,7 @@ private:
     void DrawMap(ImVec2 start, ImVec2 end);
     const Localization& strings_;
     SDL_Renderer* renderer_;
+    ui::TitleBar& titleBar_;
     ThumbnailCache thumbnails_;
     VideoPlayer player_;
     MapView map_;

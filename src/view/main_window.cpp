@@ -1,5 +1,6 @@
 #include "view/main_window.h"
 #include "view/theme.h"
+#include "view/title_bar.h"
 #include "localization.h"
 #include "model/recordings.h"
 #include "model/removable_drives.h"
@@ -669,7 +670,8 @@ std::future<std::string> SelectFolder(SDL_Window* window)
     return result;
 }
 
-bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings)
+bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings,
+                       float menuRight)
 {
     const auto* selected = drives.Selected();
     const bool empty = drives.Items().empty();
@@ -678,10 +680,17 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
                                    : strings.Get(empty ? "drive.none" : "drive.choose");
 
     ImGui::Separator();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(strings.Get(folder ? "recordings.folder" : "drive.title"));
+    if (folder)
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(strings.Get("recordings.folder"));
+    }
     bool selectFolder = false;
-    ImGui::SetNextItemWidth(16 * ImGui::GetFontSize());
+    // Leave room for Settings and a strip to drag the window on high-DPI displays.
+    const float em = ImGui::GetFontSize();
+    const float remaining = menuRight - ImGui::GetCursorScreenPos().x - ImGui::CalcTextSize(strings.Get("menu.settings")).x
+                            - 3 * ImGui::GetStyle().ItemSpacing.x - 2 * em;
+    ImGui::SetNextItemWidth(std::clamp(remaining, 4 * em, 16 * em));
     if (ImGui::BeginCombo("##drive", preview))
     {
         for (const auto& drive : drives.Items())
@@ -743,6 +752,10 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
     // Keep room for all three tabs and the chart legend on high-DPI displays.
     ui::PushFittedFont(60, 32);
     const float em = ImGui::GetFontSize();
+    ImVec2 padding = ImGui::GetStyle().FramePadding;
+    padding.y = std::max(padding.y, (titleBar_.minimumHeight - em) / 2);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+    const float menuHeight = ImGui::GetFrameHeight();
     if (ImGui::BeginMainMenuBar())
     {
         ImGui::BeginDisabled(blocked || folderSelection_.valid());
@@ -750,17 +763,12 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         if (ImGui::BeginMenu(strings_.Get("menu.file")))
         {
             selectFolder = ImGui::MenuItem(strings_.Get("menu.selectFolder"));
-            ImGui::BeginDisabled();
-            ImGui::MenuItem(strings_.Get("menu.exportKmzKml"));
-            ImGui::MenuItem(strings_.Get("menu.deleteSelected"));
-            ImGui::MenuItem(strings_.Get("menu.toggleProtection"));
-            ImGui::MenuItem(strings_.Get("menu.backup"));
-            ImGui::EndDisabled();
             if (ImGui::MenuItem(strings_.Get("menu.exit")))
                 action = Action::Exit;
             ImGui::EndMenu();
         }
-        if (DrawDriveSelector(drives, recordings, strings_) || selectFolder)
+        const float menuRight = viewport->Size.x - titleBar_.ButtonsWidth();
+        if (DrawDriveSelector(drives, recordings, strings_, menuRight) || selectFolder)
             folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
         if (ImGui::BeginMenu(strings_.Get("menu.settings")))
         {
@@ -771,11 +779,13 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
             ImGui::EndMenu();
         }
         ImGui::EndDisabled();
+        titleBar_.Draw();
         ImGui::EndMainMenuBar();
     }
+    ImGui::PopStyleVar();
 
-    const ImVec2 start = {viewport->Pos.x, viewport->Pos.y + ImGui::GetFrameHeight()};
-    const ImVec2 size = {viewport->Size.x, viewport->Size.y - ImGui::GetFrameHeight()};
+    const ImVec2 start = {viewport->Pos.x, viewport->Pos.y + menuHeight};
+    const ImVec2 size = {viewport->Size.x, viewport->Size.y - menuHeight};
     if (ui::BeginWindow("##viewer", start, size))
     {
         const ImVec2 end = {start.x + size.x, start.y + size.y};
