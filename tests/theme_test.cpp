@@ -46,6 +46,57 @@ void TestTheme()
         ImGui::DestroyContext();
     }
 }
+
+void TestMenuGeometry()
+{
+    for (float scale : {1.0f, 1.25f, 1.5f, 1.75f, 2.0f})
+    {
+        ImGui::CreateContext();
+        ApplyTheme(scale);
+        auto& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        io.DisplaySize = {1080, 640};
+        const MenuLayout menu;
+        // The first frame measures the popup, the second uses its fitted size.
+        for (int frame = 0; frame < 2; ++frame)
+        {
+            ImGui::NewFrame();
+            const float fontSize = ImGui::GetFontSize();
+            PushMenuStyle();
+            if (!frame)
+                ImGui::OpenPopup("menu");
+            ImGui::SetNextWindowPos({16, 16});
+            ImGui::SetNextWindowSizeConstraints({menu.width, 0}, {FLT_MAX, FLT_MAX});
+            Check(ImGui::BeginPopup("menu"), "menu opens");
+            BeginMenuRows();
+            ImGui::MenuItem("First");
+            const auto first = ImGui::GetItemRectMin();
+            const auto firstEnd = ImGui::GetItemRectMax();
+            ImGui::MenuItem("Second");
+            if (frame)
+            {
+                const auto pos = ImGui::GetWindowPos();
+                const auto size = ImGui::GetWindowSize();
+                const auto& style = ImGui::GetStyle();
+                Check(style.PopupBorderSize == 0 && style.PopupRounding == style.MenuItemRounding &&
+                      style.PopupRounding == style.FrameRounding, "consistent menu corners");
+                const float gap = std::round(3 * scale);
+                Check(first.x == pos.x + gap && first.y == pos.y + gap &&
+                      firstEnd.x == pos.x + size.x - gap && ImGui::GetItemRectMax().y == pos.y + size.y - gap,
+                      "equal insets around menu items");
+                Check(firstEnd.y - first.y == 24 * scale && ImGui::GetItemRectMin().y == firstEnd.y,
+                      "adjacent menu rows on pixel boundaries");
+            }
+            EndMenuRows();
+            ImGui::EndPopup();
+            PopMenuStyle();
+            Check(ImGui::GetFontSize() == fontSize, "menu restores content font");
+            ImGui::Render();
+        }
+        ImGui::DestroyContext();
+    }
+}
 } // namespace
 
 int main()
@@ -53,6 +104,7 @@ int main()
     try
     {
         TestTheme();
+        TestMenuGeometry();
     }
     catch (const std::exception& error)
     {

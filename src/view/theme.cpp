@@ -48,13 +48,31 @@ void ApplyTheme(float displayScale)
     style.FontScaleDpi = displayScale;
 }
 
+MenuLayout::MenuLayout()
+{
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    rowHeight = std::round(24 * scale);
+    inset = std::round(3 * scale);
+    // Odd horizontal spacing aligns ImGui's menu anchor with the highlight.
+    barItemPadding = 2 * inset + 1;
+    rounding = std::round(6 * scale);
+    textPadding = std::round(10 * scale);
+    labelOffset = std::round(32 * scale);
+    width = std::round(258 * scale);
+}
+
 void PushMenuStyle()
 {
-    const auto& style = ImGui::GetStyle();
-    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding, style.FrameRounding);
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, style.FrameRounding);
+    const MenuLayout menu;
+    ImGui::PushFont(nullptr, theme::menuFontSize);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, menu.rounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding, menu.rounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, menu.rounding);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, theme::menuRounding * style.FontScaleDpi);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, menu.rounding);
+    // Put the spare pixel below the baseline when the line height is odd.
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                        {menu.labelOffset, menu.inset + std::ceil((menu.rowHeight - ImGui::GetFontSize()) / 2)});
     ImGui::PushStyleColor(ImGuiCol_Header, theme::menuHover);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::menuHover);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::menuPressed);
@@ -65,22 +83,11 @@ void PushMenuStyle()
 void PopMenuStyle()
 {
     ImGui::PopStyleColor(5);
-    ImGui::PopStyleVar(4);
+    ImGui::PopStyleVar(6);
+    ImGui::PopFont();
 }
 
-ImVec2 MenuPadding()
-{
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    return {16 * scale, 12 * scale};
-}
-
-ImVec2 MenuItemSpacing()
-{
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    return {24 * scale, 32 * scale - ImGui::GetFontSize()};
-}
-
-void DrawMenuShadow()
+static void DrawMenuShadow(float clipTop)
 {
     const float scale = ImGui::GetStyle().FontScaleDpi;
     const auto pos = ImGui::GetWindowPos();
@@ -88,15 +95,30 @@ void DrawMenuShadow()
     const ImVec2 end{pos.x + size.x, pos.y + size.y};
     auto* draw = ImGui::GetWindowDrawList();
     // Keep the shadow on the popup's layer, outside its rounded corners.
-    draw->PushClipRectFullScreen();
-    const float radius = std::round(14 * scale);
+    draw->PushClipRect({0, clipTop}, ImGui::GetIO().DisplaySize);
+    const float radius = std::round(10 * scale);
     for (float spread = 1; spread <= radius; ++spread)
     {
         const float opacity = (1 - (spread - 1) / radius) / scale;
         draw->AddRect(pos, end, ImGui::GetColorU32(theme::menuShadow, opacity),
-                      theme::menuRounding * scale, spread, ImDrawFlags_StrokeOutside);
+                      ImGui::GetStyle().PopupRounding, spread, ImDrawFlags_StrokeOutside);
     }
     draw->PopClipRect();
+}
+
+void BeginMenuRows(float clipTop)
+{
+    DrawMenuShadow(clipTop);
+    const MenuLayout menu;
+    // ImGui expands highlights by half the spacing, rounding down at the top.
+    const float spacing = menu.rowHeight - ImGui::GetFontSize();
+    ImGui::SetCursorPosY(menu.inset + std::floor(spacing / 2));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {2 * (menu.labelOffset - menu.inset), spacing});
+}
+
+void EndMenuRows()
+{
+    ImGui::PopStyleVar();
 }
 
 void SetItemTooltip(const char* text)
@@ -104,19 +126,22 @@ void SetItemTooltip(const char* text)
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
         return;
 
-    // ImGui uses window rounding but popup borders and background for tooltips.
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::menuRounding * ImGui::GetStyle().FontScaleDpi);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, MenuPadding());
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::menuPopup);
+    const MenuLayout menu;
+    PushMenuStyle();
+    // Tooltips use window rounding and have no icon column.
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, menu.rounding);
+    ImGui::PushStyleVarX(ImGuiStyleVar_WindowPadding, menu.textPadding);
     if (ImGui::BeginTooltip())
     {
-        DrawMenuShadow();
+        BeginMenuRows();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetMainViewport()->Size.x - 4 * menu.textPadding);
         ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        EndMenuRows();
         ImGui::EndTooltip();
     }
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(3);
+    ImGui::PopStyleVar(2);
+    PopMenuStyle();
 }
 
 void PushFittedFont(float columns, float rows)

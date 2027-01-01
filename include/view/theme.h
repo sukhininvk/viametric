@@ -11,13 +11,12 @@ inline constexpr ImU32 panelBorder = IM_COL32(67, 72, 78, 255);
 inline constexpr ImU32 toolbar = IM_COL32(52, 57, 63, 255);
 inline constexpr ImU32 popup = IM_COL32(23, 31, 41, 255);
 inline constexpr ImU32 menuPopup = IM_COL32(44, 44, 44, 255);
-inline constexpr ImU32 menuHover = IM_COL32(255, 255, 255, 20);
+inline constexpr ImU32 menuHover = IM_COL32(255, 255, 255, 15);
 inline constexpr ImU32 menuPressed = IM_COL32(255, 255, 255, 11);
-inline constexpr ImU32 menuField = IM_COL32(255, 255, 255, 15);
+inline constexpr ImU32 menuField = IM_COL32(255, 255, 255, 12);
 inline constexpr ImU32 menuBorder = IM_COL32(255, 255, 255, 20);
 inline constexpr ImU32 menuShortcut = IM_COL32(255, 255, 255, 185);
-inline constexpr ImU32 menuShadow = IM_COL32(0, 0, 0, 18);
-inline constexpr ImU32 menuBottomEdge = IM_COL32(255, 255, 255, 65);
+inline constexpr ImU32 menuShadow = IM_COL32(0, 0, 0, 16);
 inline constexpr ImU32 field = IM_COL32(41, 56, 74, 255);
 inline constexpr ImU32 text = IM_COL32(255, 255, 255, 255);
 inline constexpr ImU32 muted = IM_COL32(163, 172, 182, 255);
@@ -61,7 +60,7 @@ inline constexpr float panelGap = 4;
 inline constexpr float panelRounding = 6;
 inline constexpr ImVec2 dialogPadding{16, 12};
 inline constexpr float rounding = 4;
-inline constexpr float menuRounding = 8;
+inline constexpr float menuFontSize = 13;
 inline constexpr float tabRounding = 0;
 inline constexpr float tabIndicator = 2;
 inline constexpr float scrollbarSize = 14;
@@ -75,12 +74,24 @@ inline constexpr float sliderOpacity = 0.8f;
 
 namespace viametric::ui
 {
+// Round each dimension once so a button and its popup share the same pixel grid.
+struct MenuLayout
+{
+    MenuLayout();
+    float rowHeight;
+    float inset;
+    float barItemPadding;
+    float rounding;
+    float textPadding;
+    float labelOffset;
+    float width;
+};
+
 void ApplyTheme(float displayScale);
 void PushMenuStyle();
 void PopMenuStyle();
-ImVec2 MenuPadding();
-ImVec2 MenuItemSpacing();
-void DrawMenuShadow();
+void BeginMenuRows(float clipTop = 0);
+void EndMenuRows();
 void SetItemTooltip(const char* text);
 void PushFittedFont(float columns, float rows);
 bool BeginWindow(const char* id, ImVec2 pos, ImVec2 size, ImVec2 padding = {}, ImGuiWindowFlags flags = 0);

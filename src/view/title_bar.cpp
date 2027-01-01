@@ -33,37 +33,36 @@ bool TitleBar::BeginContent(const char* id, ImVec2 padding, ImGuiWindowFlags fla
 
 bool TitleBar::BeginMenuBar()
 {
+    PushMenuStyle();
+    const MenuLayout menu;
     ImVec2 padding = ImGui::GetStyle().FramePadding;
-    padding.y = std::max(padding.y, (minimumHeight - ImGui::GetFontSize()) / 2) + hiddenTop * 0.5f;
+    const float barHeight = std::max(float(minimumHeight), menu.rowHeight + 2 * menu.inset + topBorder);
+    padding.y = (barHeight + hiddenTop - ImGui::GetFontSize()) / 2;
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     height = int(std::ceil(ImGui::GetFrameHeight()));
     if (!ImGui::BeginMainMenuBar())
     {
         ImGui::PopStyleVar();
+        PopMenuStyle();
         return false;
     }
 
-    // The content below already has a panel gap. End the highlights at the
-    // bottom of the bar and leave the same visible gap above and to the left.
-    const auto& style = ImGui::GetStyle();
-    const float gap = std::round(theme::panelGap * style.FontScaleDpi);
-    const float top = hiddenTop + gap + topBorder;
-    const float spacing = std::max(0.0f, height - top - ImGui::GetFontSize());
-    // ImGui expands horizontal menu items by half the spacing around the text.
-    ImGui::SetCursorPos({gap + std::ceil(style.ItemSpacing.x / 2),
-                         top + std::floor(spacing / 2) - padding.y});
-    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, spacing);
-    PushMenuStyle();
+    // Leave a gap above the popup, which ImGui anchors to the bar's bottom.
+    const float top = height - menu.inset - menu.rowHeight;
+    const float left = std::round(theme::panelGap * ImGui::GetStyle().FontScaleDpi);
+    const float spacing = menu.rowHeight - ImGui::GetFontSize();
+    ImGui::SetCursorPos({left + menu.barItemPadding - menu.inset, top + std::floor(spacing / 2) - padding.y});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {menu.barItemPadding, spacing});
     return true;
 }
 
 void TitleBar::EndMenuBar()
 {
     menuRight = int(std::ceil(ImGui::GetCursorScreenPos().x));
-    PopMenuStyle();
     ImGui::PopStyleVar();
     ImGui::EndMainMenuBar();
     ImGui::PopStyleVar();
+    PopMenuStyle();
 }
 
 void TitleBar::DrawCaption(const char* title)
