@@ -6,7 +6,8 @@ if (POLICY CMP0141)
   set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<IF:$<AND:$<C_COMPILER_ID:MSVC>,$<CXX_COMPILER_ID:MSVC>>,$<$<CONFIG:Debug,RelWithDebInfo>:EditAndContinue>,$<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>>")
 endif()
 
-project(viametric LANGUAGES C CXX)
+set(VIAMETRIC_VERSION "0.0.0" CACHE STRING "Release version (major.minor.patch)")
+project(viametric VERSION "${VIAMETRIC_VERSION}" LANGUAGES C CXX)
 
 # Ninja relies on the developer shell or IDE to select the MSVC target.
 if(MSVC AND DEFINED VIAMETRIC_MSVC_ARCH)
@@ -17,13 +18,15 @@ if(MSVC AND DEFINED VIAMETRIC_MSVC_ARCH)
     endif()
 endif()
 
-include(cmake/Dependencies.cmake)
+block(PROPAGATE ffmpeg_components)
+    include(cmake/Dependencies.cmake)
+endblock()
 
 add_library(viametric_player STATIC src/view/video_player.cpp src/model/telemetry.cpp)
 target_compile_features(viametric_player PUBLIC cxx_std_20)
 target_include_directories(viametric_player PUBLIC include)
-target_link_libraries(viametric_player PUBLIC SDL3::SDL3 FFmpeg::avcodec FFmpeg::avformat
-    FFmpeg::avutil FFmpeg::swscale FFmpeg::swresample)
+list(TRANSFORM ffmpeg_components PREPEND "FFmpeg::" OUTPUT_VARIABLE ffmpeg_targets)
+target_link_libraries(viametric_player PUBLIC SDL3::SDL3 ${ffmpeg_targets})
 
 add_executable(viametric WIN32
     src/main.cpp
@@ -45,12 +48,16 @@ target_compile_features(viametric PRIVATE cxx_std_20)
 target_include_directories(viametric PRIVATE include)
 
 # Copy edited translations even when the executable does not need relinking.
+set(resource_dir "$<TARGET_FILE_DIR:viametric>/resources")
+if(APPLE)
+    set(resource_dir "$<TARGET_BUNDLE_CONTENT_DIR:viametric>/Resources/resources")
+endif()
+set(interface_font "${PROJECT_SOURCE_DIR}/vendor/imgui/misc/fonts/DroidSans.ttf")
 add_custom_target(viametric_resources
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
-        "${PROJECT_SOURCE_DIR}/resources" "$<TARGET_FILE_DIR:viametric>/resources"
+        "${PROJECT_SOURCE_DIR}/resources" "${resource_dir}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${PROJECT_SOURCE_DIR}/vendor/imgui/misc/fonts/DroidSans.ttf"
-        "$<TARGET_FILE_DIR:viametric>/resources/DroidSans.ttf"
+        "${interface_font}" "${resource_dir}/DroidSans.ttf"
     VERBATIM)
 add_dependencies(viametric viametric_resources)
 
@@ -102,3 +109,5 @@ if(WIN32)
             $<TARGET_RUNTIME_DLLS:viametric> $<TARGET_FILE_DIR:viametric>
         COMMAND_EXPAND_LISTS VERBATIM)
 endif()
+
+include(cmake/Deploy.cmake)

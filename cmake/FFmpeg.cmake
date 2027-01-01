@@ -2,7 +2,7 @@ include(ExternalProject)
 
 set(ffmpeg_source "${PROJECT_SOURCE_DIR}/vendor/FFmpeg")
 set(ffmpeg_prefix "${PROJECT_BINARY_DIR}/dependencies/FFmpeg")
-set(ffmpeg_components avcodec avformat avutil swscale swresample)
+set(ffmpeg_components avcodec avformat avutil swscale)
 file(MAKE_DIRECTORY "${ffmpeg_prefix}/include")
 
 find_package(Git REQUIRED)
@@ -40,9 +40,8 @@ if(MSVC)
 else()
     find_program(FFMPEG_MAKE NAMES gmake make REQUIRED)
     list(APPEND ffmpeg_configure "--cc=${CMAKE_C_COMPILER}" "--cxx=${CMAKE_CXX_COMPILER}")
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # Each FFmpeg library must also be able to locate its own dependencies.
-        list(APPEND ffmpeg_configure --enable-rpath)
+    if(APPLE)
+        list(APPEND ffmpeg_configure --install-name-dir=@rpath)
     endif()
 endif()
 
@@ -75,6 +74,7 @@ foreach(component IN LISTS ffmpeg_components)
         INTERFACE_INCLUDE_DIRECTORIES "${ffmpeg_prefix}/include")
 endforeach()
 
+# The player passes raw PCM packets to SDL_AudioStream for conversion and playback.
 ExternalProject_Add(ffmpeg_build
     SOURCE_DIR "${ffmpeg_source}"
     BINARY_DIR "${PROJECT_BINARY_DIR}/dependencies/FFmpeg-build"
@@ -82,14 +82,15 @@ ExternalProject_Add(ffmpeg_build
     UPDATE_COMMAND ""
     CONFIGURE_COMMAND ${ffmpeg_configure}
         --enable-shared --disable-static
-        --disable-programs --disable-doc --disable-network
-        --disable-avdevice --disable-avfilter --disable-autodetect
+        --disable-programs --disable-doc --disable-network --disable-debug
+        --disable-avdevice --disable-avfilter --disable-swresample --disable-autodetect
+        --disable-iamf
         --disable-everything
         --enable-demuxer=mov
-        --enable-decoder=h264,pcm_s16le,pcm_s16be
+        --enable-decoder=h264
         --enable-parser=h264
         --enable-protocol=file
-    BUILD_COMMAND ${ffmpeg_env} "${FFMPEG_MAKE}" -j8 ${ffmpeg_revision}
+    BUILD_COMMAND ${ffmpeg_env} "${FFMPEG_MAKE}" -j${VIAMETRIC_DEPENDENCY_JOBS} ${ffmpeg_revision}
     INSTALL_COMMAND ${ffmpeg_env} "${FFMPEG_MAKE}" install ${ffmpeg_revision}
     INSTALL_BYPRODUCTS ${ffmpeg_outputs}
 )

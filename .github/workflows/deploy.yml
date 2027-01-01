@@ -1,0 +1,142 @@
+name: Deploy Viametric
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            preset: windows-release
+          - os: ubuntu-24.04
+            preset: linux-release
+          - os: macos-15
+            preset: macos-release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Select package version
+        shell: bash
+        run: |
+          version=0.0.0
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            version=${GITHUB_REF_NAME#v}
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        id: msys
+        with:
+          install: make diffutils
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        env:
+          MSYS_ROOT: ${{ steps.msys.outputs.msys2-location }}
+        run: |
+          cmake --preset windows-release "-DVIAMETRIC_VERSION=$env:VERSION" `
+            "-DFFMPEG_BASH=$env:MSYS_ROOT/usr/bin/bash.exe" `
+            "-DFFMPEG_MAKE=$env:MSYS_ROOT/usr/bin/make.exe"
+
+      - name: Configure Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libssl-dev \
+            libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libgl-dev libegl-dev
+          cmake --preset linux-release -DVIAMETRIC_VERSION="$VERSION"
+
+      - name: Configure macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install ninja make pkgconf openssl@3
+          export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+          cmake --preset macos-release -DVIAMETRIC_VERSION="$VERSION"
+
+      - name: Build application and tests
+        run: cmake --build out/build/${{ matrix.preset }} --parallel 2
+      - name: Run tests
+        run: ctest --test-dir out/build/${{ matrix.preset }} --output-on-failure
+      - name: Package
+        run: cpack --preset ${{ matrix.preset }}
+      - name: Check unpacked application
+        shell: bash
+        working-directory: out/build/${{ matrix.preset }}/packages
+        run: |
+          checksums=(viametric-*.sha256)
+          test "${#checksums[@]}" -eq 1
+          archive=${checksums[0]%.sha256}
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            # CPack writes CRLF on Windows. Keep the filename portable for sha256sum.
+            sed -i 's/\r$//' "${checksums[0]}"
+          fi
+          mkdir check
+          cd check
+          cmake -E tar xf "../$archive"
+          case "$RUNNER_OS" in
+            Windows) app=(*/viametric.exe) ;;
+            Linux)   app=(*/viametric) ;;
+            macOS)   app=(*/viametric.app/Contents/MacOS/viametric)
+                     codesign --verify --deep --strict */viametric.app ;;
+          esac
+          SDL_PREFERRED_LOCALES=en "./${app[0]}" --check-install
+
+      - name: Include the matching FFmpeg source with releases
+        if: github.event_name == 'push' && runner.os == 'Linux'
+        run: |
+          name="viametric-ffmpeg-$(git -C vendor/FFmpeg rev-parse --short HEAD)"
+          git -C vendor/FFmpeg archive --prefix=FFmpeg/ --format=tar.gz HEAD > "out/build/linux-release/packages/$name.tar.gz"
+          cd out/build/linux-release/packages
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: viametric-${{ matrix.preset }}
+          path: out/build/${{ matrix.preset }}/packages/viametric-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: viametric-*
+          merge-multiple: true
+          path: packages
+      - name: Verify checksums
+        working-directory: packages
+        run: |
+          checksums=(*.sha256)
+          test "${#checksums[@]}" -eq 4
+          sha256sum --check --strict "${checksums[@]}"
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Viametric $GITHUB_REF_NAME" --generate-notes

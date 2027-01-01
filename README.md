@@ -174,6 +174,21 @@ cmake --build --preset linux-debug
 ./out/build/linux-debug/viametric
 ```
 
+Чтобы снизить расход ОЗУ, Ninja компилирует зависимости максимум в две задачи
+одновременно. Для GNU Make внутри сборки FFmpeg действует такой же отдельный
+лимит. Оба этапа могут идти параллельно. На машине с небольшим объёмом ОЗУ
+можно ограничить и общую сборку, и FFmpeg одной задачей
+
+```sh
+cmake --preset windows-debug -DVIAMETRIC_DEPENDENCY_JOBS=1
+cmake --build --preset windows-debug --parallel 1
+```
+
+Значение `VIAMETRIC_DEPENDENCY_JOBS` сохраняется в кэше выбранного профиля.
+Для возврата к настройкам по умолчанию задайте `-DVIAMETRIC_DEPENDENCY_JOBS=2`.
+После перехода на сокращённую сборку в старом каталоге могут остаться файлы
+отключённых модулей. Для сравнения размеров используйте чистый каталог сборки.
+
 ### Windows
 
 Установите Visual Studio или Build Tools с инструментами разработки на C++,
@@ -226,11 +241,62 @@ Mac. Установите Xcode Command Line Tools (`xcode-select --install`), �
 brew install cmake ninja make pkgconf openssl@3
 export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
 cmake --workflow --preset macos-release
-./out/build/macos-release/viametric
+open out/build/macos-release/viametric.app
 ```
 
-Как и на Linux, выберите путь без пробелов. Результат сборки — исполняемый
-файл в каталоге профиля. Упаковка в `.app` не настроена.
+Как и на Linux, выберите путь без пробелов.
+
+## Установка и выпуск
+
+Для сборки архива выполните команду для своей системы из корня репозитория.
+Требования к инструментам перечислены в разделе «Сборка».
+
+| Система | Команда | Содержимое архива |
+| --- | --- | --- |
+| Windows x64 | `cmake --workflow --preset windows-deploy` | ZIP с `viametric.exe`, DLL FFmpeg и средой выполнения MSVC |
+| Linux | `cmake --workflow --preset linux-deploy` | tar.gz с `viametric` и библиотеками FFmpeg в `lib/` |
+| macOS | `cmake --workflow --preset macos-deploy` | tar.gz с `viametric.app` и встроенными библиотеками FFmpeg |
+
+Архив и файл контрольной суммы SHA-256 появятся в
+`out/build/<система>-release/packages/`. Распакуйте архив целиком, сохранив
+папки с переводами, шрифтом и лицензиями. Для Linux нужна совместимая система
+с OpenSSL 3 и библиотеками графического окружения. Сборка macOS имеет локальную
+подпись ad hoc и не проходит нотариальную проверку Apple.
+
+По умолчанию локальная версия равна `0.0.0`. Чтобы задать версию, установить
+готовые файлы в отдельный каталог и собрать архив, выполните, например,
+
+```sh
+cmake --preset windows-release "-DVIAMETRIC_VERSION=1.2.3"
+cmake --build --preset windows-release
+cmake --install out/build/windows-release --prefix out/install/windows-release
+cpack --preset windows-release
+```
+
+Параметр `--check-install` у исполняемого файла проверяет запуск, доступность
+переводов и шрифта без открытия окна. При успехе процесс возвращает код 0.
+
+### GitHub Actions
+
+Файл [deploy.yml](.github/workflows/deploy.yml) задаёт два сценария.
+
+- **Проверка без публикации.** Когда workflow появится в основной ветке,
+  откройте **Actions → Deploy Viametric → Run workflow** и выберите ветку.
+  Готовые архивы для Windows x64, Ubuntu 24.04 x64 и macOS arm64 доступны
+  в **Artifacts** в течение 14 дней.
+- **Публикация.** Отправьте в GitHub тег формата `v1.2.3` на коммите, который
+  содержит workflow. После успешной сборки всех платформ, тестов CTest и
+  запуска распакованных программ workflow проверит контрольные суммы и создаст
+  GitHub Release. В него также войдут исходники использованной версии FFmpeg.
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+Версию берём из тега. Только задание публикации получает право
+`contents: write` через встроенный `GITHUB_TOKEN`. Существующий релиз
+автоматически не перезаписывается.
 
 ## Оформление интерфейса
 
@@ -280,15 +346,20 @@ $env:SDL_PREFERRED_LOCALES = "ru"
 
 ## Зависимости
 
-- SDL3, Dear ImGui, libcurl и SQLite собираются статически.
-  Для ImGui включены бэкенды `imgui_impl_sdl3` и `imgui_impl_sdlrenderer3`.
-  HTTPS в Windows использует Schannel.
+- SDL3, Dear ImGui, libcurl и SQLite собираются статически. В профилях Debug
+  отладочные символы сохраняются для кода проекта и тестов.
+- SDL3 отвечает за окна, ввод, диалоги, звук и отрисовку. В Windows используются
+  Direct3D 11 и программный рендерер. Для ImGui включены бэкенды
+  `imgui_impl_sdl3` и `imgui_impl_sdlrenderer3`.
+- Для загрузки тайлов карты libcurl поддерживает только HTTP и HTTPS.
+  В Windows за TLS отвечает Schannel.
 - nlohmann/json и stb подключены как заголовочные библиотеки. Для нужного
   модуля stb определите его макрос реализации в одном файле исходного кода.
-- SQLite генерирует `sqlite3.c` и `sqlite3.h` в каталоге сборки с помощью
-  встроенного Jim Tcl.
-- FFmpeg собирается из подмодуля для чтения локальных MOV/MP4 с H.264 и
-  PCM S16LE/S16BE. На Windows пять DLL копируются рядом с `viametric.exe`.
+- SQLite генерирует `sqlite3.c` и `sqlite3.h` с помощью встроенного Jim Tcl.
+  Для кэша карты отключены JSON, общий кэш соединений и загрузка расширений.
+- FFmpeg читает локальные MOV/MP4, декодирует H.264 и масштабирует кадры.
+  Звук PCM S16LE/S16BE передаётся напрямую в SDL. В Windows рядом с
+  `viametric.exe` копируются четыре DLL FFmpeg.
   При первой сборке этот этап может занять несколько минут. На Windows
   сборка использует копию исходников из индекса Git с окончаниями строк LF.
   NASM опционален и включает ассемблерные оптимизации для x64.
