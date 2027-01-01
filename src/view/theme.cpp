@@ -1,6 +1,7 @@
 #include "view/theme.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace viametric::ui
 {
@@ -45,6 +46,77 @@ void ApplyTheme(float displayScale)
 
     style.ScaleAllSizes(displayScale);
     style.FontScaleDpi = displayScale;
+}
+
+void PushMenuStyle()
+{
+    const auto& style = ImGui::GetStyle();
+    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding, style.FrameRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, style.FrameRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, theme::menuRounding * style.FontScaleDpi);
+    ImGui::PushStyleColor(ImGuiCol_Header, theme::menuHover);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::menuHover);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::menuPressed);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::menuPopup);
+    ImGui::PushStyleColor(ImGuiCol_Border, theme::menuBorder);
+}
+
+void PopMenuStyle()
+{
+    ImGui::PopStyleColor(5);
+    ImGui::PopStyleVar(4);
+}
+
+ImVec2 MenuPadding()
+{
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    return {16 * scale, 12 * scale};
+}
+
+ImVec2 MenuItemSpacing()
+{
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    return {24 * scale, 32 * scale - ImGui::GetFontSize()};
+}
+
+void DrawMenuShadow()
+{
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    const auto pos = ImGui::GetWindowPos();
+    const auto size = ImGui::GetWindowSize();
+    const ImVec2 end{pos.x + size.x, pos.y + size.y};
+    auto* draw = ImGui::GetWindowDrawList();
+    // Keep the shadow on the popup's layer, outside its rounded corners.
+    draw->PushClipRectFullScreen();
+    const float radius = std::round(14 * scale);
+    for (float spread = 1; spread <= radius; ++spread)
+    {
+        const float opacity = (1 - (spread - 1) / radius) / scale;
+        draw->AddRect(pos, end, ImGui::GetColorU32(theme::menuShadow, opacity),
+                      theme::menuRounding * scale, spread, ImDrawFlags_StrokeOutside);
+    }
+    draw->PopClipRect();
+}
+
+void SetItemTooltip(const char* text)
+{
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+        return;
+
+    // ImGui uses window rounding but popup borders and background for tooltips.
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::menuRounding * ImGui::GetStyle().FontScaleDpi);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, MenuPadding());
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::menuPopup);
+    if (ImGui::BeginTooltip())
+    {
+        DrawMenuShadow();
+        ImGui::TextUnformatted(text);
+        ImGui::EndTooltip();
+    }
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(3);
 }
 
 void PushFittedFont(float columns, float rows)

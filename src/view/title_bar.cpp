@@ -34,7 +34,7 @@ bool TitleBar::BeginContent(const char* id, ImVec2 padding, ImGuiWindowFlags fla
 bool TitleBar::BeginMenuBar()
 {
     ImVec2 padding = ImGui::GetStyle().FramePadding;
-    padding.y = std::max(padding.y, (minimumHeight - ImGui::GetFontSize()) / 2);
+    padding.y = std::max(padding.y, (minimumHeight - ImGui::GetFontSize()) / 2) + hiddenTop * 0.5f;
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     height = int(std::ceil(ImGui::GetFrameHeight()));
     if (!ImGui::BeginMainMenuBar())
@@ -47,27 +47,21 @@ bool TitleBar::BeginMenuBar()
     // bottom of the bar and leave the same visible gap above and to the left.
     const auto& style = ImGui::GetStyle();
     const float gap = std::round(theme::panelGap * style.FontScaleDpi);
-    const float top = gap + topBorder;
+    const float top = hiddenTop + gap + topBorder;
     const float spacing = std::max(0.0f, height - top - ImGui::GetFontSize());
     // ImGui expands horizontal menu items by half the spacing around the text.
     ImGui::SetCursorPos({gap + std::ceil(style.ItemSpacing.x / 2),
                          top + std::floor(spacing / 2) - padding.y});
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, spacing);
-    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding, style.FrameRounding);
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, style.FrameRounding);
-    ImGui::PushStyleColor(ImGuiCol_Header, theme::menuHover);
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::menuHover);
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::menuPressed);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::menuPopup);
-    ImGui::PushStyleColor(ImGuiCol_Border, theme::menuBorder);
+    PushMenuStyle();
     return true;
 }
 
 void TitleBar::EndMenuBar()
 {
     menuRight = int(std::ceil(ImGui::GetCursorScreenPos().x));
-    ImGui::PopStyleColor(5);
-    ImGui::PopStyleVar(3);
+    PopMenuStyle();
+    ImGui::PopStyleVar();
     ImGui::EndMainMenuBar();
     ImGui::PopStyleVar();
 }
@@ -94,7 +88,7 @@ namespace
 {
 bool UpdateCaptionTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const SDL_FRect& area)
 {
-    const SDL_Rect rect{int(area.x), 0, int(area.w), int(area.h)};
+    const SDL_Rect rect{int(area.x), int(area.y), int(area.w), int(area.h)};
     std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
         SDL_RenderReadPixels(renderer, &rect), SDL_DestroySurface);
     if (!surface || surface->w != rect.w || surface->h != rect.h)
@@ -141,8 +135,7 @@ void UpdateButtons(HWND hwnd, TitleBar& bar)
         bar.buttonsWidth = buttons.right - buttons.left;
 }
 
-// With the maximized frame inset, DwmDefWindowProc can leave WM_NCHITTEST
-// unhandled. Ask Windows for the actual screen rectangles in that case.
+// Fall back to the system button rectangles if DWM declines a hit test.
 int CaptionHit(HWND hwnd, POINT screen)
 {
     TITLEBARINFOEX info{sizeof(info)};
@@ -156,21 +149,57 @@ int CaptionHit(HWND hwnd, POINT screen)
     return HTCAPTION;
 }
 
+// Windows drops WS_MAXIMIZE before moving the frame on restore. Leave
+// only the restored caption's one-pixel top border above the work area
+// so the buttons stay at the same screen position during that switch.
+constexpr LONG maximizedTopInset = 1;
+
 bool ExtendFrame(HWND hwnd, TitleBar& bar, UINT dpi)
 {
     bar.minimumHeight = MulDiv(theme::titleBarHeight, dpi, 96);
-    const MARGINS margins{0, 0, bar.minimumHeight, 0};
+    bar.hiddenTop = IsZoomed(hwnd) ? maximizedTopInset : 0;
+    bar.hoveredClose = {};
+    const MARGINS margins{0, 0, bar.hiddenTop + bar.minimumHeight, 0};
     return SUCCEEDED(DwmExtendFrameIntoClientArea(hwnd, &margins));
+}
+
+void AlignMaximizedCaption(HWND hwnd)
+{
+    const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+    if (!(style & WS_MAXIMIZEBOX) || !(style & WS_MAXIMIZE) || (style & WS_MINIMIZE))
+        return;
+
+    MONITORINFO monitor{sizeof(monitor)};
+    RECT outer{};
+    POINT origin{};
+    if (!GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor) ||
+        !GetWindowRect(hwnd, &outer) || !ClientToScreen(hwnd, &origin))
+        return;
+    const LONG border = origin.x - outer.left;
+    // Extend just the outer right edge so DWM highlights the last pixel.
+    const LONG right = outer.right - border == monitor.rcWork.right ? outer.right + 1 : outer.right;
+    const LONG top = std::max(outer.top, monitor.rcWork.top - maximizedTopInset);
+    if (right == outer.right && top == outer.top)
+        return;
+
+    // With WS_MAXIMIZEBOX set, Windows snaps the frame back during
+    // SetWindowPos. Keep WS_MAXIMIZE and restore the box synchronously.
+    if (SetWindowLongPtr(hwnd, GWL_STYLE, style & ~WS_MAXIMIZEBOX))
+    {
+        SetWindowPos(hwnd, nullptr, outer.left, top, right - outer.left, outer.bottom - top,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING);
+        SetWindowLongPtr(hwnd, GWL_STYLE, style);
+    }
 }
 
 LRESULT CALLBACK TitleBarProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
                               UINT_PTR id, DWORD_PTR data)
 {
     auto& bar = *reinterpret_cast<TitleBar*>(data);
-    // Let the system's red close-button highlight replace the map while hot.
+    // Let the system's close-button highlight replace the map while hot.
     if (bar.transparentCaption && message == WM_NCMOUSEMOVE && wParam == HTCLOSE)
     {
-        if (!bar.hoveredCloseSize.x)
+        if (!bar.hoveredClose.w)
         {
             TITLEBARINFOEX info{sizeof(info)};
             SendMessage(hwnd, WM_GETTITLEBARINFOEX, 0, reinterpret_cast<LPARAM>(&info));
@@ -180,14 +209,23 @@ LRESULT CALLBACK TitleBarProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
             RECT client{};
             GetClientRect(hwnd, &client);
             MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&client), 2);
-            const LONG width = std::min(close.right, client.right) - close.left - 1;
-            if (width > 0)
-                bar.hoveredCloseSize = {float(width), float(close.bottom - close.top)};
+            LONG width = std::min(close.right, client.right) - close.left - 1;
+            LONG height = close.bottom - close.top;
+            if (IsZoomed(hwnd))
+            {
+                // The maximized hit target reaches the screen edge. The
+                // highlight matches Restore and leaves a separator below.
+                const auto& restore = info.rgrect[3];
+                width = std::min(width, restore.right - restore.left - 1);
+                --height;
+            }
+            if (width > 0 && height > 0)
+                bar.hoveredClose = {float(close.left + 1 - client.left), float(bar.hiddenTop),
+                                    float(width), float(height)};
         }
     }
-    else if (message == WM_NCMOUSELEAVE || message == WM_NCMOUSEMOVE || message == WM_MOUSEMOVE ||
-             message == WM_DPICHANGED || message == WM_ACTIVATE)
-        bar.hoveredCloseSize = {};
+    else if (message == WM_NCMOUSELEAVE || message == WM_NCMOUSEMOVE || message == WM_MOUSEMOVE)
+        bar.hoveredClose = {};
 
     LRESULT result = 0;
     if (DwmDefWindowProc(hwnd, message, wParam, lParam, &result))
@@ -198,11 +236,18 @@ LRESULT CALLBACK TitleBarProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
     case WM_NCCALCSIZE:
         if (wParam)
         {
-            // Keep the native resize borders, including the off-screen inset when maximized.
+            // DWM only tracks hover when the client starts at the outer top
+            // edge. Keep the client inside the work area on the right.
             auto& client = reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam)->rgrc[0];
-            const RECT outer = client;
+            const LONG top = client.top;
             DefSubclassProc(hwnd, message, wParam, lParam);
-            client.top = outer.top + (IsZoomed(hwnd) ? client.left - outer.left : 0);
+            client.top = top;
+            if (IsZoomed(hwnd))
+            {
+                MONITORINFO monitor{sizeof(monitor)};
+                if (GetMonitorInfo(MonitorFromRect(&client, MONITOR_DEFAULTTONEAREST), &monitor))
+                    client.right = std::min(client.right, monitor.rcWork.right);
+            }
             return 0;
         }
         break;
@@ -231,11 +276,16 @@ LRESULT CALLBACK TitleBarProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
         ExtendFrame(hwnd, bar, HIWORD(wParam));
         break;
     case WM_WINDOWPOSCHANGED:
-        result = DefSubclassProc(hwnd, message, wParam, lParam);
+        if (!IsIconic(hwnd) && bool(IsZoomed(hwnd)) != (bar.hiddenTop > 0))
+            ExtendFrame(hwnd, bar, GetDpiForWindow(hwnd));
         if (const auto flags = reinterpret_cast<WINDOWPOS*>(lParam)->flags;
             !(flags & SWP_NOSIZE) || (flags & SWP_SHOWWINDOW))
+        {
+            // SDL can draw immediately in DefSubclassProc's resize handler.
+            AlignMaximizedCaption(hwnd);
             UpdateButtons(hwnd, bar);
-        return result;
+        }
+        break;
     case WM_NCDESTROY:
         RemoveWindowSubclass(hwnd, TitleBarProc, id);
         break;
@@ -275,7 +325,7 @@ void TitleBar::RevealButtons(SDL_Renderer* renderer)
         return;
 
     const float right = ImGui::GetMainViewport()->Size.x;
-    const SDL_FRect area{right - buttonsWidth, 0, float(buttonsWidth), float(minimumHeight)};
+    const SDL_FRect area{right - buttonsWidth, float(hiddenTop), float(buttonsWidth), float(minimumHeight)};
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     if (transparentCaption && (mapChanged || !captionTexture ||
@@ -290,11 +340,8 @@ void TitleBar::RevealButtons(SDL_Renderer* renderer)
     if (!captionTexture || !SDL_RenderTexture(renderer, captionTexture, nullptr, &area))
         SDL_RenderFillRect(renderer, &area);
 
-    if (hoveredCloseSize.x > 0)
-    {
-        const SDL_FRect close{right - hoveredCloseSize.x, 0, hoveredCloseSize.x, hoveredCloseSize.y};
-        SDL_RenderFillRect(renderer, &close);
-    }
+    if (hoveredClose.w > 0)
+        SDL_RenderFillRect(renderer, &hoveredClose);
 }
 #else
 void TitleBar::Attach(SDL_Window*, bool) {}

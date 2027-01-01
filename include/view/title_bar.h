@@ -1,5 +1,6 @@
 #pragma once
 
+#include <SDL3/SDL_rect.h>
 #include <imgui.h>
 
 struct SDL_Window;
@@ -21,6 +22,7 @@ struct TitleBar
     int ButtonsWidth() const { return buttonsWidth; }
 
     int minimumHeight = 0;
+    int hiddenTop = 0; // Maximized resize border above the visible work area.
     int topBorder = 0;
     int height = 0;
     int menuRight = 0;
@@ -28,6 +30,6 @@ struct TitleBar
     bool transparentCaption = false;
     bool mapChanged = true;
     SDL_Texture* captionTexture = nullptr; // Owned by the window's SDL renderer.
-    ImVec2 hoveredCloseSize{};
+    SDL_FRect hoveredClose{};
 };
 } // namespace viametric::ui

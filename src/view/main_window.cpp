@@ -204,7 +204,7 @@ void DrawVolume(float left, float right, float y, const Localization& strings, V
         volume += int(std::round(ImGui::GetIO().MouseWheel * 5));
     if (volume != player.Volume())
         player.SetVolume(volume);
-    ImGui::SetItemTooltip("%s", strings.Get("player.volume"));
+    ui::SetItemTooltip(strings.Get("player.volume"));
 
     const float x = left + (right - left) * player.Volume() / 100.0f;
     const bool highlight = hovered || ImGui::IsItemActive() || ImGui::IsItemFocused();
@@ -212,6 +212,39 @@ void DrawVolume(float left, float right, float y, const Localization& strings, V
     char label[8];
     std::snprintf(label, sizeof(label), "%d%%", player.Volume());
     CenterText(right + 2 * em, y, label, highlight ? theme::text : theme::muted);
+}
+
+void DrawSpeedMenu(float x, VideoPlayer& player)
+{
+    if (!ImGui::IsPopupOpen("##rates"))
+        return;
+
+    const float bottom = ImGui::GetItemRectMin().y;
+    const auto& style = ImGui::GetStyle();
+    ImGui::SetNextWindowPos({x, bottom}, ImGuiCond_Always, {0.5f, 1.0f});
+    ImGui::SetNextWindowSizeConstraints({96 * style.FontScaleDpi, 0},
+                                        {FLT_MAX, bottom - ImGui::GetMainViewport()->WorkPos.y});
+    ui::PushMenuStyle();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ui::MenuPadding());
+    if (ImGui::BeginPopup("##rates"))
+    {
+        ui::DrawMenuShadow();
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ui::MenuItemSpacing());
+        for (float value : {8.0f, 4.0f, 2.0f, 1.5f, 1.0f, 0.5f})
+        {
+            char rate[16];
+            std::snprintf(rate, sizeof(rate), "%gx", value);
+            const bool selected = value == player.Speed();
+            if (ImGui::MenuItem(rate, nullptr, selected))
+                player.SetSpeed(value);
+            if (selected)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::PopStyleVar();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+    ui::PopMenuStyle();
 }
 
 enum class PlaybackAction { None, Previous, Next, Snapshot };
@@ -239,7 +272,7 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
             draw->AddRectFilled(pos, {x + 1.2f * em, y + em}, ImGui::GetColorU32(
                 ImGui::IsItemActive() ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), ImGui::GetStyle().FrameRounding);
         color = !enabled ? theme::disabled : active ? theme::accent : theme::text;
-        ImGui::SetItemTooltip("%s", strings.Get(tooltip ? tooltip : id));
+        ui::SetItemTooltip(strings.Get(tooltip ? tooltip : id));
         ImGui::EndDisabled();
         return clicked;
     };
@@ -301,17 +334,7 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     char rate[16];
     std::snprintf(rate, sizeof(rate), "%gx", player.Speed());
     CenterText(x, y, rate, color);
-    ImGui::SetNextWindowPos({x, ImGui::GetItemRectMin().y}, ImGuiCond_Always, {0.5f, 1.0f});
-    if (ImGui::BeginPopup("##rates"))
-    {
-        for (float value : {8.0f, 4.0f, 2.0f, 1.5f, 1.0f, 0.5f})
-        {
-            std::snprintf(rate, sizeof(rate), "%gx", value);
-            if (ImGui::Selectable(rate, value == player.Speed()))
-                player.SetSpeed(value);
-        }
-        ImGui::EndPopup();
-    }
+    DrawSpeedMenu(x, player);
     x = volumeLeft - 2 * em;
     if (button("##mute", true, player.Muted(), player.Muted() ? "player.unmute" : "player.mute"))
         player.SetMuted(!player.Muted());
@@ -519,7 +542,7 @@ void DrawRecordingRow(const Recording& item, int index, int& selected, const Loc
     if (ImGui::Selectable("##recording", selected == index, 0, {width, height}))
         selected = index;
     if (ImGui::CalcTextSize(item.filename.c_str()).x > textEnd - left)
-        ImGui::SetItemTooltip("%s", item.filename.c_str());
+        ui::SetItemTooltip(item.filename.c_str());
     ImGui::PopID();
 
     auto* draw = ImGui::GetWindowDrawList();
@@ -662,7 +685,7 @@ MapPanel DrawSidebar(ImVec2 start, ImVec2 end, float gap, const Localization& st
         ImGui::SetCursorScreenPos({end.x - row, mapY});
         if (ImGui::Button("##detachMap", {row, row}))
             mapMode = MapMode::Detached;
-        ImGui::SetItemTooltip("%s", strings.Get("map.detach"));
+        ui::SetItemTooltip(strings.Get("map.detach"));
         const ImU32 color = ImGui::IsItemHovered() ? theme::text : theme::muted;
         const float cx = end.x - row / 2;
         const float r = em * 0.45f;
@@ -711,8 +734,56 @@ std::future<std::string> SelectFolder(SDL_Window* window)
     return result;
 }
 
+void PrepareMenuPopup(bool shortcutPressed)
+{
+    if (shortcutPressed)
+        ImGui::CloseCurrentPopup();
+
+    ui::DrawMenuShadow();
+}
+
+bool BeginCommandMenu(const char* label, bool shortcutPressed)
+{
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    ImGui::SetNextWindowSizeConstraints({224 * scale, 0}, {FLT_MAX, FLT_MAX});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ui::MenuPadding());
+    const bool open = ImGui::BeginMenu(label);
+    ImGui::PopStyleVar();
+    if (open)
+    {
+        PrepareMenuPopup(shortcutPressed);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ui::MenuItemSpacing());
+    }
+    return open;
+}
+
+void EndCommandMenu()
+{
+    ImGui::PopStyleVar();
+    ImGui::EndMenu();
+}
+
+bool CommandItem(const char* label, const char* shortcut, bool enabled = true)
+{
+    const float em = ImGui::GetFontSize();
+    const float hintSize = std::round(em * 12 / 14);
+    const float hintWidth = 4 * em;
+    const float minOffset = ImGui::CalcTextSize(label).x + 1.5f * em;
+    const float offset = std::max(minOffset, ImGui::GetContentRegionAvail().x - hintWidth);
+    const auto pos = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::MenuItem(label);
+    // Reserve the hint column during auto-sizing. The full row stays clickable.
+    ImGui::SameLine(ImGui::GetCursorPosX() + minOffset);
+    ImGui::Dummy({hintWidth, 0});
+    ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), hintSize,
+        {pos.x + offset, pos.y + std::round((em - hintSize) / 2)}, ImGui::GetColorU32(theme::menuShortcut), shortcut);
+    ImGui::EndDisabled();
+    return pressed;
+}
+
 bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings,
-                       float menuRight)
+                       float menuRight, bool shortcutPressed)
 {
     const auto* selected = drives.Selected();
     const bool empty = drives.Items().empty();
@@ -720,11 +791,6 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     const char* preview = selected ? selected->displayName.c_str() : folder ? recordings.Root().c_str()
                                    : strings.Get(empty ? "drive.none" : "drive.choose");
 
-    if (folder)
-    {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(strings.Get("recordings.folder"));
-    }
     // Match the height of the menu highlights and keep space to drag the window.
     const auto& style = ImGui::GetStyle();
     const float em = ImGui::GetFontSize();
@@ -743,6 +809,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     bool selectFolder = false;
     if (ImGui::BeginCombo("##drive", preview))
     {
+        PrepareMenuPopup(shortcutPressed);
         for (const auto& drive : drives.Items())
         {
             const bool active = &drive == selected;
@@ -755,7 +822,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
         }
         if (!empty)
             ImGui::Separator();
-        selectFolder = ImGui::Selectable(strings.Get("menu.selectFolder"));
+        selectFolder = CommandItem(strings.Get("menu.selectFolder"), "Ctrl+O");
         ImGui::EndCombo();
     }
     ImGui::PopStyleColor(4);
@@ -791,13 +858,14 @@ void MainWindow::DrawMapWindow()
 {
     auto& titleBar = ui::TitleBar::Current();
     // Keep the top strip draggable without painting a caption over the map.
-    titleBar.height = titleBar.minimumHeight;
+    titleBar.height = titleBar.hiddenTop + titleBar.minimumHeight;
     const auto* viewport = ImGui::GetMainViewport();
     ui::PushFittedFont(20, 11);
     if (ui::BeginWindow("##mapWindow", viewport->Pos, viewport->Size, {}, ImGuiWindowFlags_NoScrollWithMouse))
     {
         const ImVec2 end{viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y};
-        titleBar.mapChanged = DrawMap(viewport->Pos, end, float(titleBar.height));
+        const ImVec2 start{viewport->Pos.x, viewport->Pos.y + titleBar.hiddenTop};
+        titleBar.mapChanged = DrawMap(start, end, float(titleBar.minimumHeight));
     }
     ImGui::End();
     ImGui::PopFont();
@@ -816,25 +884,28 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
     const float em = ImGui::GetFontSize();
     if (titleBar.BeginMenuBar())
     {
-        ImGui::BeginDisabled(blocked || folderSelection_.valid());
-        bool selectFolder = false;
-        if (ImGui::BeginMenu(strings_.Get("menu.file")))
+        const bool enabled = !blocked && !folderSelection_.valid();
+        const bool canConfigure = drives.Selected() != nullptr;
+        ImGui::BeginDisabled(!enabled);
+        bool selectFolder = enabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, ImGuiInputFlags_RouteGlobal);
+        if (enabled && canConfigure && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, ImGuiInputFlags_RouteGlobal))
+            action = Action::OpenSettings;
+        const bool shortcutPressed = selectFolder || action == Action::OpenSettings;
+        if (BeginCommandMenu(strings_.Get("menu.file"), shortcutPressed))
         {
-            selectFolder = ImGui::MenuItem(strings_.Get("menu.selectFolder"));
-            if (ImGui::MenuItem(strings_.Get("menu.exit")))
+            selectFolder |= CommandItem(strings_.Get("menu.selectFolder"), "Ctrl+O");
+            if (CommandItem(strings_.Get("menu.exit"), "Alt+F4"))
                 action = Action::Exit;
-            ImGui::EndMenu();
+            EndCommandMenu();
         }
-        if (ImGui::BeginMenu(strings_.Get("menu.edit")))
+        if (BeginCommandMenu(strings_.Get("menu.edit"), shortcutPressed))
         {
-            if (ImGui::MenuItem(strings_.Get("settings.title"), nullptr, false, drives.Selected() != nullptr))
+            if (CommandItem(strings_.Get("settings.title"), "Ctrl+,", canConfigure))
                 action = Action::OpenSettings;
-            if (!drives.Selected())
-                ImGui::TextDisabled("%s", strings_.Get("settings.selectCard"));
-            ImGui::EndMenu();
+            EndCommandMenu();
         }
         const float menuRight = ImGui::GetWindowWidth() - titleBar.ButtonsWidth();
-        if (DrawDriveSelector(drives, recordings, strings_, menuRight) || selectFolder)
+        if (DrawDriveSelector(drives, recordings, strings_, menuRight, shortcutPressed) || selectFolder)
             folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
         ImGui::EndDisabled();
         titleBar.EndMenuBar();

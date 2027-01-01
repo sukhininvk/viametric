@@ -15,6 +15,8 @@ inline constexpr ImU32 menuHover = IM_COL32(255, 255, 255, 20);
 inline constexpr ImU32 menuPressed = IM_COL32(255, 255, 255, 11);
 inline constexpr ImU32 menuField = IM_COL32(255, 255, 255, 15);
 inline constexpr ImU32 menuBorder = IM_COL32(255, 255, 255, 20);
+inline constexpr ImU32 menuShortcut = IM_COL32(255, 255, 255, 185);
+inline constexpr ImU32 menuShadow = IM_COL32(0, 0, 0, 18);
 inline constexpr ImU32 menuBottomEdge = IM_COL32(255, 255, 255, 65);
 inline constexpr ImU32 field = IM_COL32(41, 56, 74, 255);
 inline constexpr ImU32 text = IM_COL32(255, 255, 255, 255);
@@ -59,6 +61,7 @@ inline constexpr float panelGap = 4;
 inline constexpr float panelRounding = 6;
 inline constexpr ImVec2 dialogPadding{16, 12};
 inline constexpr float rounding = 4;
+inline constexpr float menuRounding = 8;
 inline constexpr float tabRounding = 0;
 inline constexpr float tabIndicator = 2;
 inline constexpr float scrollbarSize = 14;
@@ -73,6 +76,12 @@ inline constexpr float sliderOpacity = 0.8f;
 namespace viametric::ui
 {
 void ApplyTheme(float displayScale);
+void PushMenuStyle();
+void PopMenuStyle();
+ImVec2 MenuPadding();
+ImVec2 MenuItemSpacing();
+void DrawMenuShadow();
+void SetItemTooltip(const char* text);
 void PushFittedFont(float columns, float rows);
 bool BeginWindow(const char* id, ImVec2 pos, ImVec2 size, ImVec2 padding = {}, ImGuiWindowFlags flags = 0);
 } // namespace viametric::ui
