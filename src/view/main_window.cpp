@@ -364,10 +364,6 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     else
         triangle(1);
     x += 2.6f * em;
-    if (button("player.stop", index >= 0 && !player.Failed()))
-        player.Stop();
-    draw->AddRectFilled({x - r, y - r}, {x + r, y + r}, color);
-    x += 2.6f * em;
     if (button("player.next", index >= 0 && index + 1 < count))
         action = PlaybackAction::Next;
     triangle(1);
@@ -537,27 +533,6 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoP
     }
     if (available)
         DrawTraces({left, top}, {right, bottom}, *data, duration, time, range);
-}
-
-void DrawMapIcon(float x, float y, float size, ImU32 color)
-{
-    auto* draw = ImGui::GetWindowDrawList();
-    const float r = size / 2;
-    const float step = size / 3;
-    const float thickness = size / 12;
-    for (int i = 0; i <= 3; ++i)
-    {
-        const float left = x - r + i * step;
-        const float top = y - r + (i % 2) * step / 2;
-        const float bottom = top + size - step / 2;
-        draw->AddLine({left, top}, {left, bottom}, color, thickness);
-        if (i < 3)
-        {
-            const float dy = (i % 2 ? -1 : 1) * step / 2;
-            draw->AddLine({left, top}, {left + step, top + dy}, color, thickness);
-            draw->AddLine({left, bottom}, {left + step, bottom + dy}, color, thickness);
-        }
-    }
 }
 
 const std::vector<Recording>& TabItems(const Recordings& items, int tab)
@@ -737,11 +712,10 @@ MapPanel DrawSidebar(ImVec2 start, ImVec2 end, float gap, const Localization& st
     const float toggleWidth = detached ? width : width - row;
     if (ImGui::Button(strings.Get(detached ? "map.dock" : "viewer.map"), {toggleWidth, row}))
         mapMode = expanded ? MapMode::Collapsed : MapMode::Panel;
-    const float y = mapY + row / 2;
-    DrawMapIcon(start.x + 1.25f * em, y, em, theme::accent);
     if (!detached)
     {
-        const float x = end.x - row - em;
+        const float x = start.x + 1.25f * em;
+        const float y = mapY + row / 2;
         const float dy = (expanded ? 1 : -1) * 0.15f * em;
         draw->AddLine({x - 0.35f * em, y - dy}, {x, y + dy}, theme::muted, 2);
         draw->AddLine({x, y + dy}, {x + 0.35f * em, y - dy}, theme::muted, 2);
