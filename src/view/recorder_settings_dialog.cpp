@@ -53,7 +53,9 @@ void Level(const Localization& strings, const char* title, int& value, int minim
     ImGui::SameLine();
     const char* high = minimum ? strings.Get("settings.high") : "5";
     ImGui::SetNextItemWidth(-ImGui::CalcTextSize(high).x - ImGui::GetStyle().ItemSpacing.x - 1);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::primaryText);
     ImGui::SliderInt("##level", &value, minimum, 5, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::PopStyleColor();
     ImGui::SameLine();
     ImGui::TextUnformatted(high);
     ImGui::PopID();
@@ -162,9 +164,10 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
         if (editable)
         {
             ImGui::PushStyleColor(ImGuiCol_Button, theme::primaryButton);
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::primaryText);
             if (ImGui::Button(strings_.Get("settings.save"), {width, 0}))
                 action = Action::SaveSettings;
-            ImGui::PopStyleColor();
+            ImGui::PopStyleColor(2);
             ImGui::SameLine();
         }
         if (ImGui::Button(strings_.Get(editable ? "settings.cancel" : "settings.close"), {width, 0}))

@@ -24,23 +24,24 @@ void ApplyTheme(float displayScale)
     auto& c = style.Colors;
     c[ImGuiCol_Text] = ImGui::ColorConvertU32ToFloat4(theme::text);
     c[ImGuiCol_TextDisabled] = ImGui::ColorConvertU32ToFloat4(theme::muted);
-    c[ImGuiCol_WindowBg] = c[ImGuiCol_Tab] = c[ImGuiCol_ScrollbarBg] = ImGui::ColorConvertU32ToFloat4(theme::background);
+    c[ImGuiCol_WindowBg] = c[ImGuiCol_ScrollbarBg] = ImGui::ColorConvertU32ToFloat4(theme::background);
     c[ImGuiCol_TabSelected] = ImGui::ColorConvertU32ToFloat4(theme::panel);
     c[ImGuiCol_Button] = ImGui::ColorConvertU32ToFloat4(theme::toolbar);
-    c[ImGuiCol_PopupBg] = ImGui::ColorConvertU32ToFloat4(theme::popup);
+    c[ImGuiCol_PopupBg] = ImGui::ColorConvertU32ToFloat4(theme::menuPopup);
     c[ImGuiCol_MenuBarBg] = c[ImGuiCol_WindowBg];
-    c[ImGuiCol_FrameBg] = ImGui::ColorConvertU32ToFloat4(theme::field);
+    c[ImGuiCol_FrameBg] = c[ImGuiCol_Tab] = ImGui::ColorConvertU32ToFloat4(theme::field);
     c[ImGuiCol_Header] = ImGui::ColorConvertU32ToFloat4(theme::selection);
     c[ImGuiCol_ButtonHovered] = c[ImGuiCol_TabHovered] = c[ImGuiCol_HeaderHovered] =
         c[ImGuiCol_FrameBgHovered] = ImGui::ColorConvertU32ToFloat4(theme::hover);
     c[ImGuiCol_ButtonActive] = c[ImGuiCol_HeaderActive] =
         c[ImGuiCol_FrameBgActive] = ImGui::ColorConvertU32ToFloat4(theme::pressed);
-    c[ImGuiCol_Border] = c[ImGuiCol_Separator] = c[ImGuiCol_ScrollbarGrab] = ImGui::ColorConvertU32ToFloat4(theme::track);
+    c[ImGuiCol_Border] = c[ImGuiCol_Separator] = ImGui::ColorConvertU32ToFloat4(theme::panelBorder);
+    c[ImGuiCol_ScrollbarGrab] = ImGui::ColorConvertU32ToFloat4(theme::track);
     c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_TextDisabled];
     c[ImGuiCol_CheckMark] = c[ImGuiCol_TabSelectedOverline] = c[ImGuiCol_NavCursor] =
         c[ImGuiCol_ScrollbarGrabActive] = ImGui::ColorConvertU32ToFloat4(theme::accent);
     // Slider values are drawn over the grab, including while dragging.
-    c[ImGuiCol_SliderGrabActive] = ImGui::ColorConvertU32ToFloat4(theme::primaryButton);
+    c[ImGuiCol_TextSelectedBg] = c[ImGuiCol_SliderGrabActive] = ImGui::ColorConvertU32ToFloat4(theme::primaryButton);
     c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive];
     c[ImGuiCol_SliderGrab].w *= theme::sliderOpacity;
 
@@ -76,13 +77,11 @@ void PushMenuStyle()
     ImGui::PushStyleColor(ImGuiCol_Header, theme::menuHover);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::menuHover);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::menuPressed);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::menuPopup);
-    ImGui::PushStyleColor(ImGuiCol_Border, theme::menuBorder);
 }
 
 void PopMenuStyle()
 {
-    ImGui::PopStyleColor(5);
+    ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(6);
     ImGui::PopFont();
 }

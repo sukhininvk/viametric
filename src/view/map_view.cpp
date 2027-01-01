@@ -278,7 +278,7 @@ bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         }
         ui::SetItemTooltip(strings.Get("map.follow"));
         const ImVec2 p{left + side / 2, top + side / 2};
-        const ImU32 color = follow_ ? theme::accent : theme::text;
+        const ImU32 color = follow_ ? theme::accentText : theme::text;
         draw->AddCircle(p, 0.44f * em, color, 0, 1.5f);
         draw->AddCircleFilled(p, 0.18f * em, color);
     }

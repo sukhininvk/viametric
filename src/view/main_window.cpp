@@ -69,22 +69,21 @@ void TogglePlayback(VideoPlayer& player)
 void DrawVideo(ImVec2 start, ImVec2 end, VideoPlayer& player, const char* caption)
 {
     auto* draw = ImGui::GetWindowDrawList();
-    const float em = ImGui::GetFontSize();
     const float x = (start.x + end.x) / 2;
+    const float y = (start.y + end.y) / 2;
     draw->AddRectFilled(start, end, theme::videoBackground);
     if (auto* texture = player.Texture())
     {
         const float scale = std::min((end.x - start.x) / texture->w, (end.y - start.y) / texture->h);
         const float w = texture->w * scale / 2;
         const float h = texture->h * scale / 2;
-        const float mid = (start.y + end.y) / 2;
         // Use SDL's texture blit. The software renderer can overflow its
         // triangle coordinates on a full-resolution ImGui image.
         struct Blit
         {
             SDL_Texture* texture;
             SDL_FRect bounds;
-        } blit{texture, {x - w, mid - h, 2 * w, 2 * h}};
+        } blit{texture, {x - w, y - h, 2 * w, 2 * h}};
         ImGui::SetCursorScreenPos({blit.bounds.x, blit.bounds.y});
         if (ImGui::InvisibleButton("##video", {blit.bounds.w, blit.bounds.h}, ImGuiButtonFlags_MouseButtonLeft))
             TogglePlayback(player);
@@ -94,14 +93,12 @@ void DrawVideo(ImVec2 start, ImVec2 end, VideoPlayer& player, const char* captio
         }, &blit, sizeof(blit));
         return;
     }
-    const float y = (start.y + end.y) / 2 - em;
-    const ImU32 outline = theme::videoPlaceholder;
-    draw->AddRect({x - 1.6f * em, y - em}, {x + 1.6f * em, y + em}, outline, 0.25f * em, 2);
-    draw->AddTriangleFilled({x - 0.3f * em, y - 0.5f * em}, {x + 0.5f * em, y},
-                            {x - 0.3f * em, y + 0.5f * em}, outline);
-    draw->PushClipRect(start, end, true);
-    CenterText(x, y + 2.3f * em, caption);
-    draw->PopClipRect();
+    if (caption)
+    {
+        draw->PushClipRect(start, end, true);
+        CenterText(x, y, caption);
+        draw->PopClipRect();
+    }
 }
 
 std::future<bool> SaveSnapshot(SDL_Window* window, VideoPlayer::Surface image)
@@ -321,7 +318,7 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     auto* draw = ImGui::GetWindowDrawList();
     const float em = ImGui::GetFontSize();
     const float y = end.y - 1.1f * em;
-    draw->AddRectFilled(start, end, theme::panel);
+    draw->AddRectFilled(start, end, theme::toolbar);
     DrawTimeline(start, end, player);
 
     PlaybackAction action = PlaybackAction::None;
@@ -337,7 +334,7 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
         if (hovered || ImGui::IsItemActive())
             draw->AddRectFilled(pos, {x + 1.2f * em, y + em}, ImGui::GetColorU32(
                 ImGui::IsItemActive() ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), ImGui::GetStyle().FrameRounding);
-        color = !enabled ? theme::disabled : active ? theme::accent : theme::text;
+        color = !enabled ? theme::disabled : active ? theme::accentText : theme::text;
         ui::SetItemTooltip(strings.Get(tooltip ? tooltip : id));
         ImGui::EndDisabled();
         return clicked;
@@ -380,17 +377,17 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
         action = PlaybackAction::Snapshot;
     draw->AddRectFilled({x - 1.5f * r, y - r}, {x + 1.5f * r, y + r}, color, 2);
     draw->AddRectFilled({x - 0.7f * r, y - 1.3f * r}, {x + 0.7f * r, y}, color);
-    draw->AddCircleFilled({x, y}, 0.65f * r, theme::panel);
+    draw->AddCircleFilled({x, y}, 0.65f * r, theme::toolbar);
 
     x += 3 * em;
     if (button("##autoplay", true, autoplay, autoplay ? "player.disableAutoplay" : "player.enableAutoplay"))
         autoplay = !autoplay;
     const float knob = x + (autoplay ? 0.48f : -0.48f) * em;
     draw->AddRectFilled({x - em, y - 0.52f * em}, {x + em, y + 0.52f * em},
-                        autoplay ? theme::accent : theme::track, 0.52f * em);
+                        autoplay ? theme::primaryButton : theme::track, 0.52f * em);
     draw->AddCircleFilled({knob, y}, 0.43f * em, theme::text);
     draw->AddTriangleFilled({knob - 0.15f * em, y - 0.24f * em}, {knob + 0.25f * em, y},
-                            {knob - 0.15f * em, y + 0.24f * em}, theme::panel);
+                            {knob - 0.15f * em, y + 0.24f * em}, theme::toolbar);
 
     const float volumeRight = end.x - 4.3f * em;
     const float volumeLeft = std::max(volumeRight - 7.5f * em, x + 8 * em);
@@ -617,15 +614,16 @@ void DrawRecordingRow(const Recording& item, int index, int& selected, const Loc
     char size[48];
     std::snprintf(size, sizeof(size), "%.1f %s", item.bytes / 1048576.0, strings.Get("recordings.mib"));
     draw->PushClipRect(pos, {textEnd, pos.y + height}, true);
-    draw->AddText({left, pos.y + 0.45f * em}, theme::text, time);
+    draw->AddText({left, pos.y + 0.45f * em}, selected == index ? theme::selectedRecording : theme::text, time);
     draw->AddText({left, pos.y + 1.8f * em}, theme::muted, item.filename.c_str());
-    draw->AddText({left, pos.y + 3.15f * em}, item.type == RecordingType::Normal ? theme::muted : theme::accent, type);
+    const ImU32 typeColor = item.type == RecordingType::Normal ? theme::muted : theme::accentText;
+    draw->AddText({left, pos.y + 3.15f * em}, typeColor, type);
     draw->AddText({textEnd - ImGui::CalcTextSize(size).x, pos.y + 3.15f * em}, theme::muted, size);
     draw->PopClipRect();
     DrawPreview(thumbnails.Get(item), {previewX, pos.y + 0.5f * em}, {right, pos.y + height - 0.5f * em});
     draw->AddLine({pos.x, pos.y + height - 1}, {pos.x + width, pos.y + height - 1}, theme::background);
     if (selected == index)
-        draw->AddRectFilled(pos, {pos.x + 3, pos.y + height - 1}, theme::accent);
+        draw->AddRectFilled(pos, {pos.x + 3, pos.y + height - 1}, theme::selectedRecording);
 }
 
 void DrawRecordings(ImVec2 start, ImVec2 end, const Localization& strings, const RecordingList& recordings,
@@ -711,7 +709,7 @@ MapPanel DrawSidebar(ImVec2 start, ImVec2 end, float gap, const Localization& st
     {
         const float x = start.x + i * tabWidth;
         ImGui::SetCursorScreenPos({x, start.y});
-        ImGui::PushStyleColor(ImGuiCol_Button, tab == i ? theme::panel : theme::toolbar);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(tab == i ? ImGuiCol_TabSelected : ImGuiCol_Tab));
         if (ImGui::Button(strings.Get(tabs[i].title), {tabWidth, row}) && tab != i)
         {
             tab = i;
@@ -1050,7 +1048,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
             saving_ = SaveSnapshot(SDL_GetRenderWindow(renderer_), player_.Snapshot());
 
         const char* caption = player_.Failed() ? strings_.Get("player.error") :
-            selectedRow_ >= 0 ? items[selectedRow_].filename.c_str() : strings_.Get("viewer.noVideo");
+            selectedRow_ >= 0 ? items[selectedRow_].filename.c_str() : nullptr;
         DrawVideo(start, {split, controlsY}, player_, caption);
         FramePanel(start, playerEnd);
         DrawTelemetry({start.x, chartY}, {split, panelBottom}, strings_, player_);
