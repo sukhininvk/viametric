@@ -65,10 +65,10 @@ void TitleBar::EndMenuBar()
     PopMenuStyle();
 }
 
-void TitleBar::DrawCaption(const char* title)
+bool TitleBar::DrawCaption(const char* title)
 {
     if (!minimumHeight)
-        return;
+        return false;
 
     height = minimumHeight;
     menuRight = 0;
@@ -80,6 +80,23 @@ void TitleBar::DrawCaption(const char* title)
     draw->PushClipRect({0, 0}, {right - inset, float(height)}, true);
     draw->AddText({inset, y}, theme::text, title);
     draw->PopClipRect();
+
+#ifdef SDL_PLATFORM_WINDOWS
+    return false; // The native close button sends SDL_EVENT_WINDOW_CLOSE_REQUESTED.
+#else
+    const ImVec2 size{float(buttonsWidth), float(height)};
+    bool close = false;
+    if (BeginWindow("##dialogClose", {right, 0}, size, {}, ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, theme::background);
+        ImGui::PushFont(nullptr, 1.4f * theme::fontSize);
+        close = ImGui::Button("\xc3\x97", size);
+        ImGui::PopFont();
+        ImGui::PopStyleColor();
+    }
+    ImGui::End();
+    return close;
+#endif
 }
 
 #ifdef SDL_PLATFORM_WINDOWS
@@ -297,7 +314,17 @@ void TitleBar::Attach(SDL_Window* window, bool mapWindow)
 {
     const auto hwnd = static_cast<HWND>(SDL_GetPointerProperty(
         SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
-    if (!hwnd || !SetWindowSubclass(hwnd, TitleBarProc, 1, reinterpret_cast<DWORD_PTR>(this)))
+    if (!hwnd)
+        return;
+
+    // SDL gives even fixed-size windows a minimize box, which also shows a disabled maximize button.
+    const bool modal = SDL_GetWindowFlags(window) & SDL_WINDOW_MODAL;
+    if (modal)
+    {
+        const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+        SetWindowLongPtr(hwnd, GWL_STYLE, style & ~(WS_MINIMIZEBOX | WS_MAXIMIZEBOX));
+    }
+    if (!SetWindowSubclass(hwnd, TitleBarProc, 1, reinterpret_cast<DWORD_PTR>(this)))
         return;
 
     const UINT dpi = GetDpiForWindow(hwnd);
@@ -313,7 +340,7 @@ void TitleBar::Attach(SDL_Window* window, bool mapWindow)
     const HRESULT result = DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &color, sizeof(color));
     transparentCaption = mapWindow && SUCCEEDED(result);
     // DWM may not expose caption bounds until the hidden SDL window becomes visible.
-    buttonsWidth = 3 * GetSystemMetricsForDpi(SM_CXSIZE, dpi);
+    buttonsWidth = (modal ? 1 : 3) * GetSystemMetricsForDpi(SM_CXSIZE, dpi);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                  SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -343,7 +370,28 @@ void TitleBar::RevealButtons(SDL_Renderer* renderer)
         SDL_RenderFillRect(renderer, &hoveredClose);
 }
 #else
-void TitleBar::Attach(SDL_Window*, bool) {}
+static SDL_HitTestResult SDLCALL DialogHitTest(SDL_Window* window, const SDL_Point* point, void* data)
+{
+    const auto& bar = *static_cast<const TitleBar*>(data);
+    int width = 0;
+    SDL_GetWindowSize(window, &width, nullptr);
+    return point->y < bar.height && point->x < width - bar.buttonsWidth ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+}
+
+void TitleBar::Attach(SDL_Window* window, bool)
+{
+    // SDL cannot hide individual caption buttons. Keep native decorations if dragging is unavailable.
+    if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_MODAL) || !SDL_SetWindowHitTest(window, DialogHitTest, this))
+        return;
+    if (!SDL_SetWindowBordered(window, false))
+    {
+        SDL_SetWindowHitTest(window, nullptr, nullptr);
+        return;
+    }
+    const float scale = std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetDisplayForWindow(window)));
+    buttonsWidth = height = minimumHeight = int(std::round(theme::titleBarHeight * scale));
+}
+
 void TitleBar::RevealButtons(SDL_Renderer*) {}
 #endif
 } // namespace viametric::ui

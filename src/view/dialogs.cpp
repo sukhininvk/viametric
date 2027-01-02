@@ -63,7 +63,7 @@ void Level(const Localization& strings, const char* title, int& value, int minim
 
 void DrawTabs(const Localization& strings, RecorderSettings& s, const char* firmwareVersion)
 {
-    if (!ImGui::BeginTabBar("##settings", ImGuiTabBarFlags_DrawSelectedOverline))
+    if (!ImGui::BeginTabBar("##settings"))
         return;
 
     const std::initializer_list<Option> toggle = {{0, "settings.off"}, {1, "settings.on"}};
@@ -128,25 +128,23 @@ const char* ErrorKey(SettingsError error)
     }
     return "";
 }
-} // namespace
 
-MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, SettingsError error,
-                                                 const char* firmwareVersion)
+MainWindow::Action DrawDialog(const Localization& strings, const char* title, auto drawContent,
+                              bool editable = false, const char* error = nullptr)
 {
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape))
-        return Action::CancelSettings;
-
+    using Action = MainWindow::Action;
     auto& titleBar = ui::TitleBar::Current();
-    titleBar.DrawCaption(strings_.Get("settings.title"));
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape) || titleBar.DrawCaption(title))
+        return Action::CloseDialog;
+
     const float em = ImGui::GetFontSize();
-    const bool editable = error == SettingsError::None || error == SettingsError::Write;
     Action action = Action::None;
-    if (titleBar.BeginContent("##recorder", theme::dialogPadding))
+    if (titleBar.BeginContent("##dialog", theme::dialogPadding))
     {
-        if (error != SettingsError::None)
+        if (error)
         {
             ImGui::PushStyleColor(ImGuiCol_Text, theme::error);
-            ImGui::TextWrapped("%s", strings_.Get(ErrorKey(error)));
+            ImGui::TextWrapped("%s", error);
             ImGui::PopStyleColor();
         }
         const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + 2;
@@ -154,8 +152,8 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
         ImGui::PushStyleColor(ImGuiCol_Border, theme::panelBorder);
         const bool visible = ImGui::BeginChild("##content", {0, -footer}, ImGuiChildFlags_Borders);
         ImGui::PopStyleColor(2);
-        if (visible && editable)
-            DrawTabs(strings_, settings, firmwareVersion);
+        if (visible)
+            drawContent();
         ImGui::EndChild();
         ImGui::Separator();
         const float width = 7.5f * em;
@@ -165,15 +163,53 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
         {
             ImGui::PushStyleColor(ImGuiCol_Button, theme::primaryButton);
             ImGui::PushStyleColor(ImGuiCol_Text, theme::primaryText);
-            if (ImGui::Button(strings_.Get("settings.save"), {width, 0}))
+            if (ImGui::Button(strings.Get("settings.save"), {width, 0}))
                 action = Action::SaveSettings;
             ImGui::PopStyleColor(2);
             ImGui::SameLine();
         }
-        if (ImGui::Button(strings_.Get(editable ? "settings.cancel" : "settings.close"), {width, 0}))
-            action = Action::CancelSettings;
+        if (ImGui::Button(strings.Get(editable ? "settings.cancel" : "dialog.close"), {width, 0}))
+            action = Action::CloseDialog;
     }
     ImGui::End();
     return action;
+}
+} // namespace
+
+MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, SettingsError error,
+                                                 const char* firmwareVersion)
+{
+    const bool editable = error == SettingsError::None || error == SettingsError::Write;
+    const char* message = error == SettingsError::None ? nullptr : strings_.Get(ErrorKey(error));
+    return DrawDialog(strings_, strings_.Get("settings.title"), [&] {
+        if (editable)
+            DrawTabs(strings_, settings, firmwareVersion);
+    }, editable, message);
+}
+
+MainWindow::Action MainWindow::DrawAboutDialog()
+{
+    return DrawDialog(strings_, strings_.Get("about.title"), [&] {
+        ImGui::PushFont(nullptr, 1.4f * theme::fontSize);
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::accentText);
+        ImGui::SeparatorText(strings_.Get("app.title"));
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        ImGui::TextWrapped("%s", strings_.Get("about.description"));
+        ImGui::Spacing();
+
+        if (ImGui::BeginTable("##details", 2, ImGuiTableFlags_SizingFixedFit))
+        {
+            auto detail = [&](const char* key, const char* value) {
+                ImGui::TableNextColumn();
+                ImGui::TextDisabled("%s", strings_.Get(key));
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(value);
+            };
+            detail("about.version", VIAMETRIC_VERSION);
+            detail("about.license", "Apache License 2.0");
+            ImGui::EndTable();
+        }
+    });
 }
 } // namespace viametric

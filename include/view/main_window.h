@@ -23,8 +23,9 @@ public:
     {
         None,
         OpenSettings,
+        OpenAbout,
         SaveSettings,
-        CancelSettings,
+        CloseDialog,
         Exit
     };
 
@@ -38,6 +39,7 @@ public:
     std::string TakeSelectedFolder();
     Action Draw(RemovableDrives& drives, const RecordingList& recordings, bool blocked);
     Action DrawSettingsDialog(RecorderSettings& settings, SettingsError error, const char* firmwareVersion);
+    Action DrawAboutDialog();
 
 private:
     bool DrawMap(ImVec2 start, ImVec2 end, float topInset = 0);

@@ -66,7 +66,6 @@ inline constexpr ImVec2 dialogPadding{16, 12};
 inline constexpr float rounding = 4;
 inline constexpr float menuFontSize = 13;
 inline constexpr float tabRounding = 0;
-inline constexpr float tabIndicator = 2;
 inline constexpr float scrollbarSize = 14;
 inline constexpr float trackThickness = 3;
 inline constexpr float separatorThickness = 1;
@@ -103,5 +102,9 @@ void EndMenuRows();
 std::string ShortenLabel(const char* label, float width);
 void SetItemTooltip(const char* text);
 void PushFittedFont(float columns, float rows);
+enum class SplitAxis { X, Y };
+// Returns the starting coordinate of the right or bottom panel.
+float PanelSplitter(const char* id, SplitAxis axis, ImVec2 start, ImVec2 end, float gap,
+                    float defaultAfter, float minBefore, float minAfter);
 bool BeginWindow(const char* id, ImVec2 pos, ImVec2 size, ImVec2 padding = {}, ImGuiWindowFlags flags = 0);
 } // namespace viametric::ui

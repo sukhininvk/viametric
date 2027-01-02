@@ -54,12 +54,12 @@ add_executable(viametric WIN32
     src/view/map_tiles.cpp
     src/view/map_view.cpp
     src/view/thumbnail_cache.cpp
-    src/view/recorder_settings_dialog.cpp
+    src/view/dialogs.cpp
 )
 target_compile_features(viametric PRIVATE cxx_std_20)
 target_include_directories(viametric PRIVATE include)
 # Localization parses memory buffers and never uses JSON stream operators.
-target_compile_definitions(viametric PRIVATE JSON_NO_IO)
+target_compile_definitions(viametric PRIVATE JSON_NO_IO VIAMETRIC_VERSION="${PROJECT_VERSION}")
 
 # Copy edited translations even when the executable does not need relinking.
 set(resource_dir "$<TARGET_FILE_DIR:viametric>/resources")

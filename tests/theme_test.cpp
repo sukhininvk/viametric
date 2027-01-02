@@ -50,7 +50,9 @@ void TestTheme()
               style.ChildRounding == std::trunc(theme::panelRounding * scale) &&
               style.FontSizeBase == theme::fontSize && style.FontScaleDpi == scale, "window DPI");
         Check(ImGui::GetColorU32(ImGuiCol_CheckMark) == theme::accent &&
-              ImGui::GetColorU32(ImGuiCol_TabSelectedOverline) == theme::accent, "shared accent");
+              ImGui::GetColorU32(ImGuiCol_NavCursor) == theme::accent, "shared accent");
+        Check(ImGui::GetColorU32(ImGuiCol_TabSelected) != ImGui::GetColorU32(ImGuiCol_Tab),
+              "selected tab has a distinct background");
         Check(ImGui::GetColorU32(ImGuiCol_MenuBarBg) == ImGui::GetColorU32(ImGuiCol_WindowBg) &&
               style.WindowBorderSize == 0 && style.FrameBorderSize == 0, "seamless title bar");
         PushFittedFont(60, 32);
@@ -63,6 +65,63 @@ void TestTheme()
         Check(ImGui::GetDrawData()->TotalVtxCount > 0, "window rendered");
         ImGui::DestroyContext();
     }
+}
+
+void TestPanelSplitters()
+{
+    auto& io = CreateTestContext(1);
+    io.ConfigInputTrickleEventQueue = false;
+    bool mapOpen = false;
+    float mapTop = 0;
+    auto frame = [&](float mouseX, float mouseY, bool down, float right = 814, float bottom = 414) {
+        io.AddMousePosEvent(mouseX, mouseY);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+        ImGui::NewFrame();
+        Check(BeginWindow("viewer", {}, io.DisplaySize), "viewer opens");
+        const int vertices = ImGui::GetWindowDrawList()->VtxBuffer.Size;
+        const float x = PanelSplitter("sidebar", SplitAxis::X, {10, 10}, {right, bottom}, 4, (right - 14) / 4, 300, 150);
+        const float y = PanelSplitter("chart", SplitAxis::Y, {10, 10}, {x - 4, bottom}, 4, (bottom - 14) / 4, 150, 80);
+        if (mapOpen)
+            mapTop = PanelSplitter("map", SplitAxis::Y, {x, 10}, {right, bottom}, 4, (bottom - 14) / 2, 120, 120);
+        Check(ImGui::GetWindowDrawList()->VtxBuffer.Size == vertices, "splitters remain invisible");
+        ImGui::End();
+        ImGui::Render();
+        return ImVec2{x, y};
+    };
+    const auto initial = frame(612, 200, false);
+    Check(initial.x == 614 && initial.y == 314, "initial panel sizes");
+    const auto enlarged = frame(0, 0, false, 1014, 514);
+    Check(enlarged.x == 814 && enlarged.y == 414, "keep initial sidebar width and chart height on resize");
+    frame(612, 200, false);
+    frame(612, 200, true);
+    Check(frame(12, 200, true).x == 314, "left panel minimum");
+    Check(frame(800, 200, true).x == 664, "sidebar minimum");
+    Check(frame(412, 200, true).x == 414, "drag tracks the original grab point");
+    frame(412, 200, false);
+    Check(frame(0, 0, false, 1014).x == 614, "keep dragged sidebar width on resize");
+    frame(200, 312, true);
+    const auto moved = frame(200, 212, true);
+    Check(moved.x == 414 && moved.y == 214, "horizontal and vertical drags are independent");
+    frame(200, 212, false);
+    Check(frame(0, 0, false, 814, 514).y == 314, "keep dragged chart height on resize");
+    frame(200, 212, true);
+    frame(200, 212, false);
+    Check(frame(200, 212, true).y == 314, "double-click restores default height");
+    frame(200, 212, false);
+    mapOpen = true;
+    frame(600, 212, true);
+    frame(600, 152, true);
+    frame(600, 152, false);
+    Check(mapTop == 154, "resize map panel");
+    const auto resized = frame(0, 0, false, 1014, 514);
+    Check(resized.x == 614 && resized.y == 414 && mapTop == 254, "only player and list grow with map open");
+    Check(frame(0, 0, false, 614, 314).x == 314 && mapTop == 134, "respect minimum player and list sizes");
+    Check(frame(0, 0, false).x == 414 && mapTop == 154, "restore preferred dimensions when space returns");
+    mapOpen = false;
+    frame(600, 152, false);
+    mapOpen = true;
+    Check(frame(600, 152, false).y == 314 && mapTop == 154, "reopening map preserves both panel heights");
+    ImGui::DestroyContext();
 }
 
 void TestMenuGeometry()
@@ -143,6 +202,7 @@ int main()
     try
     {
         TestTheme();
+        TestPanelSplitters();
         TestMenuGeometry();
     }
     catch (const std::exception& error)

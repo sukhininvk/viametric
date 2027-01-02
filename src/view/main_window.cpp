@@ -214,7 +214,7 @@ void DrawVolume(float left, float right, float y, const Localization& strings, V
     CenterText(right + 2 * em, y, label, highlight ? theme::text : theme::muted);
 }
 
-enum class MenuIcon { None, Folder, Exit, Settings, Card, Check };
+enum class MenuIcon { None, Folder, Exit, Settings, Info, Card, Check };
 
 void DrawMenuIcon(MenuIcon icon, ImVec2 center)
 {
@@ -247,6 +247,12 @@ void DrawMenuIcon(MenuIcon icon, ImVec2 center)
             line({p(x + 1, y), p(6, y)});
             draw->AddCircle(p(x, y), 1.5f * scale, ink, 0, scale);
         }
+        break;
+    case MenuIcon::Info:
+        draw->AddCircle(p(0, 0), 6 * scale, ink, 0, scale);
+        draw->AddCircleFilled(p(0, -3), scale, ink);
+        line({p(-1, 0), p(0, 0), p(0, 3)});
+        line({p(-1, 3), p(1, 3)});
         break;
     case MenuIcon::Card:
         line({p(-5, 6), p(-5, -3), p(-2, -6), p(5, -6), p(5, 6), p(-5, 6)});
@@ -680,8 +686,11 @@ MapPanel DrawSidebar(ImVec2 start, ImVec2 end, float gap, const Localization& st
     const float row = std::round(2.3f * em);
     const bool detached = mapMode == MapMode::Detached;
     const bool expanded = mapMode == MapMode::Panel;
-    const float mapHeight = expanded ? std::round((end.y - start.y - gap - 2 * row) * 0.45f) : 0;
-    const float mapY = end.y - mapHeight - row;
+    const float defaultMapHeight = (end.y - start.y - gap - 2 * row) * 0.45f;
+    const float mapY = expanded
+        ? ui::PanelSplitter("mapHeight", ui::SplitAxis::Y, start, {end.x, end.y - row}, gap,
+                            defaultMapHeight, row + 6 * em, 9 * em)
+        : end.y - row;
     const ImVec2 listEnd{end.x, mapY - gap};
     draw->AddRectFilled(start, listEnd, theme::panel);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().TabRounding);
@@ -705,13 +714,9 @@ MapPanel DrawSidebar(ImVec2 start, ImVec2 end, float gap, const Localization& st
         }
         ImGui::PopStyleColor();
     }
-    const float activeX = start.x + tab * tabWidth;
     ImGui::PopStyleVar();
     const auto& style = ImGui::GetStyle();
     const float border = style.ChildBorderSize;
-    const float indicator = style.TabBarOverlineSize;
-    draw->AddRectFilled({activeX + style.ChildRounding, start.y + border},
-                        {activeX + tabWidth - style.ChildRounding, start.y + border + indicator}, theme::accent);
 
     // Child windows render after the parent, so keep the scrollbar inside the frame.
     ImGui::PushID(tab);
@@ -827,7 +832,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     const char* preview = selected ? selected->displayName.c_str() : folder ? recordings.Root().c_str()
                                    : strings.Get(empty ? "drive.none" : "drive.choose");
 
-    // Anchor the list at the same height as File and Edit. BeginCombo would
+    // Anchor the list at the same height as the menus. BeginCombo would
     // attach it directly to the field and override the menu's icon padding.
     const ui::MenuLayout menu;
     const float em = ImGui::GetFontSize();
@@ -962,6 +967,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const MenuCommand folder{strings_.Get("menu.selectFolder"), MenuIcon::Folder, "Ctrl+O"};
         const MenuCommand exit{strings_.Get("menu.exit"), MenuIcon::Exit, "Alt+F4"};
         const MenuCommand settings{strings_.Get("settings.title"), MenuIcon::Settings, "Ctrl+,"};
+        const MenuCommand about{strings_.Get("about.title"), MenuIcon::Info};
         const float fileMenuWidth = CommandMenuWidth({folder, exit});
         if (BeginCommandMenu(strings_.Get("menu.file"), shortcutPressed, fileMenuWidth))
         {
@@ -974,6 +980,12 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         {
             if (CommandItem(settings, canConfigure))
                 action = Action::OpenSettings;
+            EndCommandMenu();
+        }
+        if (BeginCommandMenu(strings_.Get("menu.help"), shortcutPressed, CommandMenuWidth({about})))
+        {
+            if (CommandItem(about))
+                action = Action::OpenAbout;
             EndCommandMenu();
         }
         const float menuRight = ImGui::GetWindowWidth() - titleBar.ButtonsWidth();
@@ -997,16 +1009,20 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         for (const auto* key : recordingTypes)
             textWidth = std::max(textWidth, ImGui::CalcTextSize(strings_.Get(key)).x);
         const float rowWidth = textWidth + (previewWidth + 2.3f) * em + style.ScrollbarSize + 2 * style.ChildBorderSize;
-        const float sidebarX = end.x - std::ceil(std::max(size.x * 0.22f, rowWidth));
-        const float split = sidebarX - gap;
         const float statusHeight = std::round(1.6f * em);
         // The status bar starts at the window bottom minus its height, outside the content padding.
         const float panelBottom = end.y + gap - statusHeight;
-        const float chartY = panelBottom - std::round(std::max(8 * em, size.y * 0.16f));
+        ImGui::BeginDisabled(blocked);
+        // Reserve the playback controls and all three columns of the compact chart legend.
+        const float legendWidth = 12.5f * em + 3 * (3 * em + ImGui::CalcTextSize(" -0.000").x);
+        const float sidebarX = ui::PanelSplitter("sidebarWidth", ui::SplitAxis::X, start, {end.x, panelBottom},
+                                                gap, std::ceil(size.x * 0.22f), std::max(32 * em, legendWidth), rowWidth);
+        const float split = sidebarX - gap;
+        const float chartY = ui::PanelSplitter("chartHeight", ui::SplitAxis::Y, start, {split, panelBottom},
+                                              gap, size.y * 0.16f, 12 * em, 8 * em);
         const ImVec2 playerEnd{split, chartY - gap};
         const float controlsY = playerEnd.y - std::round(3.8f * em);
         const int previous = selectedRow_;
-        ImGui::BeginDisabled(blocked);
         const auto mapPanel = DrawSidebar({sidebarX, start.y}, {end.x, panelBottom}, gap, strings_, recordings,
                                           thumbnails_, recordingTab_, selectedRow_, mapMode_, revealSelection_);
         revealSelection_ = false;
@@ -1022,7 +1038,7 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
             else
                 player_.Close();
         }
-        if (blocked || action == Action::OpenSettings)
+        if (blocked || action == Action::OpenSettings || action == Action::OpenAbout)
             player_.Pause();
         std::string_view nextPath;
         if (autoplay_ && video && selectedRow_ + 1 < count)

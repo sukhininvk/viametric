@@ -16,7 +16,7 @@ struct TitleBar
     void Attach(SDL_Window* window, bool mapWindow);
     bool BeginMenuBar();
     void EndMenuBar();
-    void DrawCaption(const char* title);
+    bool DrawCaption(const char* title);
     void RevealButtons(SDL_Renderer* renderer);
     bool BeginContent(const char* id, ImVec2 padding = {}, ImGuiWindowFlags flags = 0) const;
     int ButtonsWidth() const { return buttonsWidth; }

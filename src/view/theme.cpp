@@ -15,7 +15,6 @@ void ApplyTheme(float displayScale)
     style.FrameRounding = style.PopupRounding = style.GrabRounding = style.ImageRounding = theme::rounding;
     style.ChildRounding = theme::panelRounding;
     style.TabRounding = theme::tabRounding;
-    style.TabBarOverlineSize = theme::tabIndicator;
     style.ScrollbarSize = theme::scrollbarSize;
     style.SeparatorTextBorderSize = theme::separatorThickness;
     style.SeparatorTextPadding = {0, theme::framePadding.y};
@@ -38,7 +37,7 @@ void ApplyTheme(float displayScale)
     c[ImGuiCol_Border] = c[ImGuiCol_Separator] = ImGui::ColorConvertU32ToFloat4(theme::panelBorder);
     c[ImGuiCol_ScrollbarGrab] = ImGui::ColorConvertU32ToFloat4(theme::track);
     c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_TextDisabled];
-    c[ImGuiCol_CheckMark] = c[ImGuiCol_TabSelectedOverline] = c[ImGuiCol_NavCursor] =
+    c[ImGuiCol_CheckMark] = c[ImGuiCol_NavCursor] =
         c[ImGuiCol_ScrollbarGrabActive] = ImGui::ColorConvertU32ToFloat4(theme::accent);
     // Slider values are drawn over the grab, including while dragging.
     c[ImGuiCol_TextSelectedBg] = c[ImGuiCol_SliderGrabActive] = ImGui::ColorConvertU32ToFloat4(theme::primaryButton);
@@ -179,6 +178,61 @@ void PushFittedFont(float columns, float rows)
     const auto size = ImGui::GetMainViewport()->Size;
     ImGui::PushFont(nullptr, std::min({style.FontSizeBase, size.x / (columns * style.FontScaleDpi),
                                       size.y / (rows * style.FontScaleDpi)}));
+}
+
+float PanelSplitter(const char* id, SplitAxis axis, ImVec2 start, ImVec2 end, float gap,
+                    float defaultAfter, float minBefore, float minAfter)
+{
+    const bool vertical = axis == SplitAxis::X;
+    const int dimension = vertical ? 0 : 1;
+    const float span = end[dimension] - start[dimension] - gap;
+    const float minimum = std::ceil(minAfter);
+    const float maximum = span - std::ceil(minBefore);
+    if (maximum <= minimum)
+        return end[dimension] - std::round(span * minAfter / (minBefore + minAfter));
+
+    // Only the first panel absorbs window resizes. A temporary clamp must not
+    // overwrite the preferred size of the second panel.
+    ImGui::PushID(id);
+    auto* state = ImGui::GetStateStorage();
+    const auto sizeKey = ImGui::GetID("size");
+    const auto dragKey = ImGui::GetID("dragStart");
+    const float initial = *state->GetFloatRef(ImGui::GetID("initial"),
+                                              std::clamp(std::round(defaultAfter), minimum, maximum));
+    float after = std::clamp(state->GetFloat(sizeKey, initial), minimum, maximum);
+
+    ImVec2 pos = start;
+    ImVec2 size{end.x - start.x, end.y - start.y};
+    pos[dimension] = end[dimension] - after - gap;
+    size[dimension] = gap;
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::InvisibleButton("##splitter", size);
+    const bool active = ImGui::IsItemActive();
+    const bool hovered = ImGui::IsItemHovered();
+    if (ImGui::IsItemActivated())
+    {
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            state->SetFloat(sizeKey, initial);
+            after = std::clamp(initial, minimum, maximum);
+        }
+        state->SetFloat(dragKey, after);
+    }
+    if (active || (ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left)))
+    {
+        const float delta = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0)[dimension];
+        const float dragged = std::clamp(std::round(state->GetFloat(dragKey) - delta), minimum, maximum);
+        if (dragged != after)
+        {
+            after = dragged;
+            state->SetFloat(sizeKey, after);
+        }
+    }
+    ImGui::PopID();
+
+    if (active || hovered)
+        ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
+    return end[dimension] - after;
 }
 
 bool BeginWindow(const char* id, ImVec2 pos, ImVec2 size, ImVec2 padding, ImGuiWindowFlags flags)

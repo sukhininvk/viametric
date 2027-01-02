@@ -36,30 +36,43 @@ void MainPresenter::Present()
         folder_.clear();
     recordings_.Update(selected ? selected->root : folder_);
     using Action = MainWindow::Action;
-    const auto action = view_.Draw(drives_, recordings_, SettingsOpen());
+    const auto action = view_.Draw(drives_, recordings_, DialogOpen());
     if (action == Action::Exit)
         exitRequested_ = true;
+    else if (action == Action::OpenAbout)
+        dialog_ = Dialog::About;
     else if (action == Action::OpenSettings)
     {
         if (const auto* drive = drives_.Selected())
-            settingsError_ = settingsFile_.Load(drive->root, draft_.emplace());
+        {
+            settingsError_ = settingsFile_.Load(drive->root, draft_);
+            dialog_ = Dialog::Settings;
+        }
     }
 }
 
-void MainPresenter::PresentSettings()
+void MainPresenter::PresentDialog()
 {
-    if (!drives_.Selected())
-        settingsError_ = SettingsError::CardRemoved;
-    const auto action = view_.DrawSettingsDialog(*draft_, settingsError_, settingsFile_.FirmwareVersion().c_str());
-    if (action == MainWindow::Action::CancelSettings)
-        CancelSettings();
-    else if (action == MainWindow::Action::SaveSettings)
+    using Action = MainWindow::Action;
+    Action action = Action::None;
+    if (dialog_ == Dialog::About)
+        action = view_.DrawAboutDialog();
+    else if (dialog_ == Dialog::Settings)
+    {
+        if (!drives_.Selected())
+            settingsError_ = SettingsError::CardRemoved;
+        action = view_.DrawSettingsDialog(draft_, settingsError_, settingsFile_.FirmwareVersion().c_str());
+    }
+
+    if (action == Action::CloseDialog)
+        CloseDialog();
+    else if (action == Action::SaveSettings)
     {
         // Check the volume identity again even if the periodic scan isn't due yet.
         drives_.Update(FindRemovableDrives());
-        settingsError_ = drives_.Selected() ? settingsFile_.Save(*draft_) : SettingsError::CardRemoved;
+        settingsError_ = drives_.Selected() ? settingsFile_.Save(draft_) : SettingsError::CardRemoved;
         if (settingsError_ == SettingsError::None)
-            draft_.reset();
+            CloseDialog();
     }
 }
 } // namespace viametric

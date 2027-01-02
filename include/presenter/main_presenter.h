@@ -6,7 +6,6 @@
 
 #include <chrono>
 #include <future>
-#include <optional>
 
 namespace viametric
 {
@@ -15,13 +14,16 @@ class MainWindow;
 class MainPresenter
 {
 public:
+    enum class Dialog { None, Settings, About };
+
     explicit MainPresenter(MainWindow& view) : view_(view) {}
 
     void Present();
     void OpenFolder(const std::string& path);
-    void PresentSettings();
-    bool SettingsOpen() const { return draft_.has_value(); }
-    void CancelSettings() { draft_.reset(); }
+    void PresentDialog();
+    Dialog ActiveDialog() const { return dialog_; }
+    bool DialogOpen() const { return dialog_ != Dialog::None; }
+    void CloseDialog() { dialog_ = Dialog::None; }
     bool ExitRequested() const { return exitRequested_; }
 
 private:
@@ -34,7 +36,8 @@ private:
     std::future<std::vector<RemovableDrive>> driveScan_;
     std::chrono::steady_clock::time_point nextScan_{};
     RecorderSettingsFile settingsFile_;
-    std::optional<RecorderSettings> draft_;
+    Dialog dialog_ = Dialog::None;
+    RecorderSettings draft_{};
     SettingsError settingsError_ = SettingsError::None;
     bool exitRequested_ = false;
 };
