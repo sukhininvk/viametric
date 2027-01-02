@@ -594,21 +594,19 @@ void DrawRecordingRow(const Recording& item, int index, int& selected, const Loc
     ImGui::PushID(index);
     if (ImGui::Selectable("##recording", selected == index, 0, {width, height}))
         selected = index;
-    if (ImGui::CalcTextSize(item.filename.c_str()).x > textEnd - left)
+    const auto shortened = ui::ShortenLabel(item.filename.c_str(), textEnd - left);
+    if (!shortened.empty())
         ui::SetItemTooltip(item.filename.c_str());
     ImGui::PopID();
 
     auto* draw = ImGui::GetWindowDrawList();
     const char* type = strings.Get(recordingTypes[static_cast<int>(item.type)]);
     const char* time = item.timestamp.empty() ? strings.Get("recordings.unknownTime") : item.timestamp.c_str();
-    char size[48];
-    std::snprintf(size, sizeof(size), "%.1f %s", item.bytes / 1048576.0, strings.Get("recordings.mib"));
     draw->PushClipRect(pos, {textEnd, pos.y + height}, true);
     draw->AddText({left, pos.y + 0.45f * em}, selected == index ? theme::selectedRecording : theme::text, time);
-    draw->AddText({left, pos.y + 1.8f * em}, theme::muted, item.filename.c_str());
+    draw->AddText({left, pos.y + 1.8f * em}, theme::muted, (shortened.empty() ? item.filename : shortened).c_str());
     const ImU32 typeColor = item.type == RecordingType::Normal ? theme::muted : theme::accentText;
     draw->AddText({left, pos.y + 3.15f * em}, typeColor, type);
-    draw->AddText({textEnd - ImGui::CalcTextSize(size).x, pos.y + 3.15f * em}, theme::muted, size);
     draw->PopClipRect();
     DrawPreview(thumbnails.Get(item), {previewX, pos.y + 0.5f * em}, {right, pos.y + height - 0.5f * em});
     draw->AddLine({pos.x, pos.y + height - 1}, {pos.x + width, pos.y + height - 1}, theme::background);
@@ -796,12 +794,17 @@ void PrepareMenuPopup(bool shortcutPressed)
     ui::BeginMenuRows(ui::TitleBar::Current().height - ui::MenuLayout().inset);
 }
 
-bool BeginCommandMenu(const char* label, bool shortcutPressed, std::initializer_list<MenuCommand> commands)
+float CommandMenuWidth(std::initializer_list<MenuCommand> commands)
 {
     const ui::MenuLayout menu;
     float width = 0;
     for (const auto& command : commands)
         width = std::max(width, menu.ItemWidth(command.label, command.shortcut));
+    return width;
+}
+
+bool BeginCommandMenu(const char* label, bool shortcutPressed, float width)
+{
     ImGui::SetNextWindowSizeConstraints({width, 0}, {width, FLT_MAX});
     const bool open = ImGui::BeginMenu(label);
     if (open)
@@ -815,21 +818,8 @@ void EndCommandMenu()
     ImGui::EndMenu();
 }
 
-// Let the font find a UTF-8 boundary so a long volume name never runs into
-// the chevron or scrollbar. An empty result means the original text fits.
-std::string ShortDriveLabel(const char* label, float width)
-{
-    if (ImGui::CalcTextSize(label).x <= width)
-        return {};
-    constexpr auto ellipsis = "\xe2\x80\xa6";
-    const char* end = label;
-    ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), width - ImGui::CalcTextSize(ellipsis).x,
-                                    0, label, nullptr, &end);
-    return std::string(label, end) + ellipsis;
-}
-
 bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings,
-                       const MenuCommand& folderCommand, float menuRight, bool shortcutPressed)
+                       const MenuCommand& folderCommand, float fileMenuWidth, float menuRight, bool shortcutPressed)
 {
     const auto* selected = drives.Selected();
     const bool empty = drives.Items().empty();
@@ -845,7 +835,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     ImGui::SetCursorPosY(bottom - menu.rowHeight);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float remaining = menuRight - pos.x - ImGui::GetStyle().ItemSpacing.x - 2 * em;
-    const float width = std::floor(std::clamp(remaining, 4 * em, menu.driveFieldWidth));
+    const float width = menu.DriveFieldWidth(preview, fileMenuWidth, remaining);
     const bool open = ImGui::IsPopupOpen("##drives");
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1);
     ImGui::PushStyleColor(ImGuiCol_Button, open ? theme::menuHover : theme::menuField);
@@ -865,7 +855,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
                             {arrowX + r, centerY - r / 2}};
     const auto text = ImGui::GetColorU32(ImGuiCol_Text);
     draw->AddPolyline(arrow, 3, text, ImGui::GetStyle().FontScaleDpi, ImDrawFlags_None);
-    const auto shortPreview = ShortDriveLabel(preview, width - menu.rowHeight - menu.textPadding);
+    const auto shortPreview = ui::ShortenLabel(preview, width - menu.rowHeight - menu.textPadding);
     draw->AddText({pos.x + menu.textPadding, std::floor(centerY - em / 2)}, text,
                   shortPreview.empty() ? preview : shortPreview.c_str());
     if (!shortPreview.empty() && !ImGui::IsPopupOpen("##drives"))
@@ -893,7 +883,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
         {
             const bool active = &drive == selected;
             const char* label = drive.displayName.c_str();
-            const auto shortened = ShortDriveLabel(label, labelWidth);
+            const auto shortened = ui::ShortenLabel(label, labelWidth);
             ImGui::PushID(drive.root.c_str());
             if (CommandItem({shortened.empty() ? label : shortened.c_str(), active ? MenuIcon::Check : MenuIcon::Card}))
                 drives.Select(drive);
@@ -972,21 +962,22 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const MenuCommand folder{strings_.Get("menu.selectFolder"), MenuIcon::Folder, "Ctrl+O"};
         const MenuCommand exit{strings_.Get("menu.exit"), MenuIcon::Exit, "Alt+F4"};
         const MenuCommand settings{strings_.Get("settings.title"), MenuIcon::Settings, "Ctrl+,"};
-        if (BeginCommandMenu(strings_.Get("menu.file"), shortcutPressed, {folder, exit}))
+        const float fileMenuWidth = CommandMenuWidth({folder, exit});
+        if (BeginCommandMenu(strings_.Get("menu.file"), shortcutPressed, fileMenuWidth))
         {
             selectFolder |= CommandItem(folder);
             if (CommandItem(exit))
                 action = Action::Exit;
             EndCommandMenu();
         }
-        if (BeginCommandMenu(strings_.Get("menu.edit"), shortcutPressed, {settings}))
+        if (BeginCommandMenu(strings_.Get("menu.edit"), shortcutPressed, CommandMenuWidth({settings})))
         {
             if (CommandItem(settings, canConfigure))
                 action = Action::OpenSettings;
             EndCommandMenu();
         }
         const float menuRight = ImGui::GetWindowWidth() - titleBar.ButtonsWidth();
-        if (DrawDriveSelector(drives, recordings, strings_, folder, menuRight, shortcutPressed) || selectFolder)
+        if (DrawDriveSelector(drives, recordings, strings_, folder, fileMenuWidth, menuRight, shortcutPressed) || selectFolder)
             folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
         ImGui::EndDisabled();
         titleBar.EndMenuBar();
@@ -1002,11 +993,9 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const ui::MenuLayout menu;
         const ImVec2 start{origin.x, origin.y - menu.inset};
         const ImVec2 end{origin.x + size.x, origin.y + size.y};
-        float typeWidth = 0;
+        float textWidth = ImGui::CalcTextSize("2000-00-00 00:00:00").x;
         for (const auto* key : recordingTypes)
-            typeWidth = std::max(typeWidth, ImGui::CalcTextSize(strings_.Get(key)).x);
-        const float textWidth = std::max(ImGui::CalcTextSize("2000-00-00 00:00:00").x,
-                                         typeWidth + ImGui::CalcTextSize("  999.9 MiB").x);
+            textWidth = std::max(textWidth, ImGui::CalcTextSize(strings_.Get(key)).x);
         const float rowWidth = textWidth + (previewWidth + 2.3f) * em + style.ScrollbarSize + 2 * style.ChildBorderSize;
         const float sidebarX = end.x - std::ceil(std::max(size.x * 0.22f, rowWidth));
         const float split = sidebarX - gap;

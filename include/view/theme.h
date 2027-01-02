@@ -1,6 +1,7 @@
 #pragma once
 
 #include <imgui.h>
+#include <string>
 
 namespace viametric::theme
 {
@@ -82,13 +83,14 @@ struct MenuLayout
 {
     MenuLayout();
     float ItemWidth(const char* label, const char* shortcut = nullptr) const;
+    float DriveFieldWidth(const char* preview, float fileMenuWidth, float available) const;
     float rowHeight;
     float inset;
     float barItemPadding;
     float rounding;
     float textPadding;
     float labelOffset;
-    float driveFieldWidth;
+    float maxDriveFieldWidth;
 };
 
 bool LoadInterfaceFont(ImFontAtlas& fonts);
@@ -97,6 +99,8 @@ void PushMenuStyle();
 void PopMenuStyle();
 void BeginMenuRows(float clipTop = 0);
 void EndMenuRows();
+// Returns an empty string when the original label fits.
+std::string ShortenLabel(const char* label, float width);
 void SetItemTooltip(const char* text);
 void PushFittedFont(float columns, float rows);
 bool BeginWindow(const char* id, ImVec2 pos, ImVec2 size, ImVec2 padding = {}, ImGuiWindowFlags flags = 0);

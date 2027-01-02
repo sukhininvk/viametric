@@ -38,6 +38,13 @@ void TestTheme()
         for (ImWchar c = 0x0410; c <= 0x044F; ++c)
             Check(font->FindGlyphNoFallback(c), "missing Russian letter");
         Check(font->FindGlyphNoFallback(0x0401) && font->FindGlyphNoFallback(0x0451), "missing Yo");
+        constexpr auto filename = "\xd1\x84\xd0\xbe\xd1\x82\xd0\xbe.jpeg";
+        constexpr auto ellipsis = "\xe2\x80\xa6";
+        Check(ShortenLabel(filename, ImGui::CalcTextSize(filename).x).empty(), "exact fit keeps full filename");
+        const float width = ImGui::CalcTextSize("\xd1\x84\xd0\xbe").x + ImGui::CalcTextSize(ellipsis).x + 1;
+        const auto shortened = ShortenLabel(filename, width);
+        Check(shortened == std::string("\xd1\x84\xd0\xbe") + ellipsis && ImGui::CalcTextSize(shortened.c_str()).x <= width,
+              "shortened filename fits and preserves UTF-8");
         const auto& style = ImGui::GetStyle();
         Check(style.FrameRounding == std::trunc(theme::rounding * scale) &&
               style.ChildRounding == std::trunc(theme::panelRounding * scale) &&
@@ -94,8 +101,23 @@ void TestMenuGeometry()
                 if (speed)
                     Check(size.x >= labelEnd + menu.textPadding && size.x < 96 * scale, "compact speed menu");
                 else
+                {
                     Check(size.x == labelEnd + 3 * menu.textPadding + ImGui::CalcTextSize("Ctrl+O").x,
                           "command menu fits label and shortcut");
+                    const float available = ImGui::GetIO().DisplaySize.x;
+                    Check(menu.DriveFieldWidth("E:", size.x, available) == size.x, "drive field matches File menu");
+                    std::string path = "E:/";
+                    while (ImGui::CalcTextSize(path.c_str()).x < size.x)
+                        path += "a";
+                    const float fitted = menu.DriveFieldWidth(path.c_str(), size.x, available);
+                    Check(fitted == menu.textPadding + ImGui::CalcTextSize(path.c_str()).x + menu.rowHeight,
+                          "drive field fits path and arrow");
+                    path.append(100, 'a');
+                    Check(menu.DriveFieldWidth(path.c_str(), size.x, available) == menu.maxDriveFieldWidth,
+                          "long path respects maximum width");
+                    Check(menu.DriveFieldWidth(path.c_str(), size.x, size.x - 1) == size.x - 1,
+                          "drive field respects available space");
+                }
                 Check(style.PopupBorderSize == 0 && style.PopupRounding == style.MenuItemRounding &&
                       style.PopupRounding == style.FrameRounding, "consistent menu corners");
                 const float gap = std::round(3 * scale);

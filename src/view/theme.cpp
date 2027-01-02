@@ -59,7 +59,7 @@ MenuLayout::MenuLayout()
     rounding = std::round(6 * scale);
     textPadding = std::round(10 * scale);
     labelOffset = std::round(32 * scale);
-    driveFieldWidth = std::round(258 * scale);
+    maxDriveFieldWidth = std::round(258 * scale);
 }
 
 float MenuLayout::ItemWidth(const char* label, const char* shortcut) const
@@ -69,6 +69,14 @@ float MenuLayout::ItemWidth(const char* label, const char* shortcut) const
         width += 2 * textPadding + ImGui::CalcTextSize(shortcut).x;
     // The highlight extends into the symmetric window padding on both sides.
     return std::max(width, 2 * labelOffset);
+}
+
+float MenuLayout::DriveFieldWidth(const char* preview, float fileMenuWidth, float available) const
+{
+    const float content = textPadding + ImGui::CalcTextSize(preview).x + rowHeight;
+    const float width = std::max(fileMenuWidth, std::min(content, maxDriveFieldWidth));
+    // Leave room for the window buttons even when the File menu would be too wide.
+    return std::min(width, std::max(4 * ImGui::GetFontSize(), std::floor(available)));
 }
 
 void PushMenuStyle()
@@ -127,6 +135,19 @@ void BeginMenuRows(float clipTop)
 void EndMenuRows()
 {
     ImGui::PopStyleVar();
+}
+
+std::string ShortenLabel(const char* label, float width)
+{
+    if (ImGui::CalcTextSize(label).x <= width)
+        return {};
+
+    // Reserve the ellipsis and let the font find a UTF-8 boundary.
+    constexpr auto ellipsis = "\xe2\x80\xa6";
+    const char* end = label;
+    ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), width - ImGui::CalcTextSize(ellipsis).x,
+                                    0, label, nullptr, &end);
+    return std::string(label, end) + ellipsis;
 }
 
 void SetItemTooltip(const char* text)
