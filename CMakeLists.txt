@@ -34,9 +34,7 @@ add_library(viametric_theme STATIC src/view/theme.cpp src/view/system_font.cpp)
 target_compile_features(viametric_theme PUBLIC cxx_std_20)
 target_include_directories(viametric_theme PUBLIC include)
 target_link_libraries(viametric_theme PUBLIC ImGui::ImGui)
-if(APPLE)
-    target_link_libraries(viametric_theme PRIVATE "-framework CoreText" "-framework CoreFoundation")
-elseif(NOT WIN32)
+if(NOT WIN32)
     find_package(Fontconfig REQUIRED)
     target_link_libraries(viametric_theme PRIVATE Fontconfig::Fontconfig)
 endif()
@@ -62,13 +60,9 @@ target_include_directories(viametric PRIVATE include)
 target_compile_definitions(viametric PRIVATE JSON_NO_IO VIAMETRIC_VERSION="${PROJECT_VERSION}")
 
 # Copy edited translations even when the executable does not need relinking.
-set(resource_dir "$<TARGET_FILE_DIR:viametric>/resources")
-if(APPLE)
-    set(resource_dir "$<TARGET_BUNDLE_CONTENT_DIR:viametric>/Resources/resources")
-endif()
 add_custom_target(viametric_resources
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
-        "${PROJECT_SOURCE_DIR}/resources" "${resource_dir}"
+        "${PROJECT_SOURCE_DIR}/resources" "$<TARGET_FILE_DIR:viametric>/resources"
     VERBATIM)
 add_dependencies(viametric viametric_resources)
 
@@ -80,10 +74,6 @@ target_link_libraries(viametric PRIVATE
     nlohmann_json::nlohmann_json
     stb::stb
 )
-
-if(APPLE)
-    target_link_libraries(viametric PRIVATE "-framework CoreFoundation")
-endif()
 
 include(CTest)
 if(BUILD_TESTING)

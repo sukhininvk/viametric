@@ -20,8 +20,6 @@ jobs:
             preset: windows-light
           - os: ubuntu-24.04
             preset: linux-release
-          - os: macos-15
-            preset: macos-release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -68,13 +66,6 @@ jobs:
             libwayland-dev wayland-protocols libgl-dev libegl-dev
           cmake --preset linux-release -DVIAMETRIC_VERSION="$VERSION"
 
-      - name: Configure macOS
-        if: runner.os == 'macOS'
-        run: |
-          brew install ninja make pkgconf openssl@3
-          export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
-          cmake --preset macos-release -DVIAMETRIC_VERSION="$VERSION"
-
       - name: Build application and tests
         run: cmake --build out/build/${{ matrix.preset }} --parallel 2
       - name: Run tests
@@ -98,8 +89,6 @@ jobs:
           case "$RUNNER_OS" in
             Windows) app=(*/viametric.exe) ;;
             Linux)   app=(*/viametric) ;;
-            macOS)   app=(*/viametric.app/Contents/MacOS/viametric)
-                     codesign --verify --deep --strict */viametric.app ;;
           esac
           test -z "$(find . -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' -o -iname '*.otc' \) -print -quit)"
           SDL_PREFERRED_LOCALES=en "./${app[0]}" --check-install
@@ -152,8 +141,8 @@ jobs:
         working-directory: packages
         run: |
           checksums=(*.sha256)
-          # Two Windows packages, Linux, macOS and the matching FFmpeg source.
-          test "${#checksums[@]}" -eq 5
+          # Two Windows packages, Linux and the matching FFmpeg source.
+          test "${#checksums[@]}" -eq 4
           sha256sum --check --strict "${checksums[@]}"
       - name: Create GitHub release
         env:

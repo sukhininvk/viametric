@@ -11,9 +11,6 @@
 #include <fstream>
 #include <mntent.h>
 #include <string_view>
-#elif defined(__APPLE__)
-#include <CoreFoundation/CoreFoundation.h>
-#include <sys/mount.h>
 #endif
 
 namespace viametric
@@ -101,28 +98,6 @@ std::vector<RemovableDrive> FindRemovableDrives()
         drives.push_back({entry.mnt_dir, entry.mnt_dir, device.string() + ":" + sequence});
     }
     endmntent(mounts);
-#elif defined(__APPLE__)
-    struct statfs* mounts = nullptr;
-    const int count = getmntinfo(&mounts, MNT_NOWAIT);
-    for (int i = 0; i < count; ++i)
-    {
-        if (!(mounts[i].f_flags & MNT_LOCAL))
-            continue;
-        const std::string root = mounts[i].f_mntonname;
-        CFURLRef url = CFURLCreateFromFileSystemRepresentation(
-            nullptr, reinterpret_cast<const UInt8*>(root.data()), root.size(), true);
-        if (!url)
-            continue;
-        CFBooleanRef removable = nullptr;
-        if (CFURLCopyResourcePropertyForKey(url, kCFURLVolumeIsRemovableKey, &removable, nullptr))
-        {
-            if (removable && CFBooleanGetValue(removable))
-                drives.push_back({root, root, mounts[i].f_mntfromname});
-            if (removable)
-                CFRelease(removable);
-        }
-        CFRelease(url);
-    }
 #endif
     return drives;
 }

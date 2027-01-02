@@ -4,9 +4,6 @@
 
 #ifdef SDL_PLATFORM_WINDOWS
 #include <string>
-#elif defined(SDL_PLATFORM_MACOS)
-#include <CoreText/CoreText.h>
-#include <limits.h>
 #else
 #include <fontconfig/fontconfig.h>
 #endif
@@ -40,22 +37,6 @@ bool TryFont(ImFontAtlas& fonts, const char* path, int face = 0, float scale = 1
     fonts.RemoveFont(font);
     return false;
 }
-
-#ifdef SDL_PLATFORM_MACOS
-bool TrySystemFont(ImFontAtlas& fonts, CTFontRef font)
-{
-    if (!font)
-        return false;
-    auto url = static_cast<CFURLRef>(CTFontCopyAttribute(font, kCTFontURLAttribute));
-    CFRelease(font);
-    if (!url)
-        return false;
-    UInt8 path[PATH_MAX];
-    const bool found = CFURLGetFileSystemRepresentation(url, true, path, sizeof(path));
-    CFRelease(url);
-    return found && TryFont(fonts, reinterpret_cast<const char*>(path));
-}
-#endif
 } // namespace
 
 bool LoadInterfaceFont(ImFontAtlas& fonts)
@@ -70,9 +51,6 @@ bool LoadInterfaceFont(ImFontAtlas& fonts)
            TryFont(fonts, (directory + "segoeui.ttf").c_str(), 0, 1.24f) ||
            TryFont(fonts, (directory + "tahoma.ttf").c_str()) ||
            TryFont(fonts, (directory + "arial.ttf").c_str());
-#elif defined(SDL_PLATFORM_MACOS)
-    return TrySystemFont(fonts, CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, theme::fontSize, CFSTR("ru"))) ||
-           TrySystemFont(fonts, CTFontCreateWithName(CFSTR("ArialMT"), theme::fontSize, nullptr));
 #else
     FcPattern* pattern = FcNameParse(reinterpret_cast<const FcChar8*>("sans-serif:lang=ru:scalable=true"));
     if (!pattern)

@@ -8,7 +8,7 @@
 ## Выбор карты памяти
 
 Подключите карту памяти и выберите её в списке накопителей справа от меню
-«Справка». В Windows ориентируйтесь на букву диска и метку тома, в Linux и macOS —
+«Справка». В Windows ориентируйтесь на букву диска и метку тома, в Linux —
 на путь подключения. Список обновляется автоматически каждые две секунды.
 Если извлечь выбранную карту, приложение сбросит выбор.
 
@@ -174,7 +174,6 @@ git submodule update --init --recursive
 | --- | --- | --- |
 | Windows x64 | `cmake --workflow --preset windows-debug` | `cmake --workflow --preset windows-release` |
 | Linux | `cmake --workflow --preset linux-debug` | `cmake --workflow --preset linux-release` |
-| macOS | `cmake --workflow --preset macos-debug` | `cmake --workflow --preset macos-release` |
 
 Для Windows также есть профиль Light. Команда `cmake --workflow --preset windows-light`
 собирает Release с динамической средой выполнения MSVC в `out/build/windows-light/`.
@@ -247,21 +246,6 @@ cmake --workflow --preset linux-release
 Для других дистрибутивов см. [зависимости SDL](vendor/SDL/docs/README-linux.md).
 Используйте нативный клон с окончаниями строк LF и путём без пробелов для скриптов FFmpeg.
 
-### macOS
-
-Профили рассчитаны на нативную сборку Apple Clang для архитектуры текущего
-Mac. Установите Xcode Command Line Tools (`xcode-select --install`), затем
-установите зависимости через Homebrew и укажите расположение OpenSSL для curl.
-
-```sh
-brew install cmake ninja make pkgconf openssl@3
-export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
-cmake --workflow --preset macos-release
-open out/build/macos-release/viametric.app
-```
-
-Как и на Linux, выберите путь без пробелов.
-
 ## Установка и выпуск
 
 Для сборки архива выполните команду для своей системы из корня репозитория.
@@ -272,20 +256,17 @@ open out/build/macos-release/viametric.app
 | Windows x64 Portable | `cmake --workflow --preset windows-deploy` | ZIP с `viametric.exe`, DLL FFmpeg и ресурсами |
 | Windows x64 Light | `cmake --workflow --preset windows-light-deploy` | ZIP с суффиксом `-light`, требует установленной среды выполнения MSVC |
 | Linux | `cmake --workflow --preset linux-deploy` | tar.gz с `viametric` и библиотеками FFmpeg в `lib/` |
-| macOS | `cmake --workflow --preset macos-deploy` | tar.gz с `viametric.app` и встроенными библиотеками FFmpeg |
 
 Архив и файл контрольной суммы SHA-256 появятся в
 `out/build/<профиль>/packages/`, например `out/build/windows-light/packages/`.
 Распакуйте архив целиком, сохранив
 папки с переводами и лицензиями. Для Linux нужна совместимая система
-с OpenSSL 3, Fontconfig и библиотеками графического окружения. Сборка macOS имеет локальную
-подпись ad hoc и не проходит нотариальную проверку Apple.
+с OpenSSL 3, Fontconfig и библиотеками графического окружения.
 
 Шрифты в архив не входят. Для обоих языков интерфейса нужен системный шрифт
 с латиницей и полным русским алфавитом, включая «Ё» и «ё». В Windows приложение
-пробует Segoe UI Variable, Segoe UI, Tahoma и Arial. В macOS Core Text выбирает
-системный шрифт для русского языка, запасной вариант — Arial. В Linux Fontconfig
-подбирает шрифт без засечек. Если подходящего шрифта нет, в Ubuntu можно
+пробует Segoe UI Variable, Segoe UI, Tahoma и Arial. В Linux Fontconfig подбирает
+шрифт без засечек. Если подходящего шрифта нет, в Ubuntu можно
 установить DejaVu Sans командой `sudo apt install fonts-dejavu-core`.
 
 В Release компоновщик удаляет неиспользуемый код. Если компилятор поддерживает
@@ -325,8 +306,8 @@ cpack --preset windows-release
 
 - **Проверка без публикации.** Когда workflow появится в основной ветке,
   откройте **Actions → Deploy Viametric → Run workflow** и выберите ветку.
-  Готовые архивы для Windows x64 (Portable и Light), Ubuntu 24.04 x64 и macOS arm64 доступны
-  в **Artifacts** в течение 14 дней.
+  Готовые архивы для Windows x64 (Portable и Light) и Ubuntu 24.04 x64
+  доступны в **Artifacts** в течение 14 дней.
 - **Публикация.** Отправьте в GitHub тег формата `v1.2.3` на коммите, который
   содержит workflow. После успешной сборки всех платформ, тестов CTest и
   запуска распакованных программ workflow проверит контрольные суммы и создаст
