@@ -89,9 +89,7 @@ bool TitleBar::DrawCaption(const char* title)
     if (BeginWindow("##dialogClose", {right, 0}, size, {}, ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing))
     {
         ImGui::PushStyleColor(ImGuiCol_Button, theme::background);
-        ImGui::PushFont(nullptr, 1.4f * theme::fontSize);
         close = ImGui::Button("\xc3\x97", size);
-        ImGui::PopFont();
         ImGui::PopStyleColor();
     }
     ImGui::End();

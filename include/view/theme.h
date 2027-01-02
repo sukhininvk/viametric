@@ -11,7 +11,7 @@ inline constexpr ImU32 panel = IM_COL32(40, 40, 40, 255);
 inline constexpr ImU32 panelBorder = IM_COL32(65, 65, 65, 255);
 inline constexpr ImU32 toolbar = IM_COL32(48, 48, 48, 255);
 inline constexpr ImU32 field = IM_COL32(29, 29, 29, 255);
-inline constexpr ImU32 text = IM_COL32(230, 230, 230, 255);
+inline constexpr ImU32 text = IM_COL32(245, 245, 245, 255);
 inline constexpr ImU32 muted = IM_COL32(189, 189, 189, 255);
 inline constexpr ImU32 disabled = IM_COL32(112, 112, 112, 255);
 inline constexpr ImU32 accent = IM_COL32(99, 135, 210, 255);
@@ -56,7 +56,17 @@ inline constexpr ImU32 vehicleShadow = IM_COL32(10, 33, 61, 130);
 inline constexpr ImU32 vehicleShade = IM_COL32(0, 40, 128, 90);
 
 // Dimensions in pixels at 100% display scale.
-inline constexpr float fontSize = 15;
+namespace font
+{
+inline constexpr float h1 = 28;
+inline constexpr float h2 = 19;
+inline constexpr float h3 = h2;
+inline constexpr float body = 15;
+inline constexpr float secondary = 13;
+inline constexpr float caption = 12;
+} // namespace font
+
+inline constexpr float fontSize = font::secondary;
 inline constexpr int titleBarHeight = 32;
 inline constexpr ImVec2 framePadding{7, 5};
 inline constexpr ImVec2 itemSpacing{8, 4};
@@ -64,14 +74,12 @@ inline constexpr float panelGap = 4;
 inline constexpr float panelRounding = 6;
 inline constexpr ImVec2 dialogPadding{16, 12};
 inline constexpr float rounding = 4;
-inline constexpr float menuFontSize = 13;
 inline constexpr float tabRounding = 0;
 inline constexpr float scrollbarSize = 14;
 inline constexpr float trackThickness = 3;
 inline constexpr float separatorThickness = 1;
 inline constexpr float windowBorder = 0;
 
-inline constexpr float speedScale = 2.5f;
 inline constexpr float sliderOpacity = 0.8f;
 } // namespace viametric::theme
 
@@ -101,7 +109,6 @@ void EndMenuRows();
 // Returns an empty string when the original label fits.
 std::string ShortenLabel(const char* label, float width);
 void SetItemTooltip(const char* text);
-void PushFittedFont(float columns, float rows);
 enum class SplitAxis { X, Y };
 // Returns the starting coordinate of the right or bottom panel.
 float PanelSplitter(const char* id, SplitAxis axis, ImVec2 start, ImVec2 end, float gap,

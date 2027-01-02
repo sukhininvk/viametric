@@ -55,12 +55,10 @@ void TestTheme()
               "selected tab has a distinct background");
         Check(ImGui::GetColorU32(ImGuiCol_MenuBarBg) == ImGui::GetColorU32(ImGuiCol_WindowBg) &&
               style.WindowBorderSize == 0 && style.FrameBorderSize == 0, "seamless title bar");
-        PushFittedFont(60, 32);
-        Check(ImGui::GetFontSize() == std::min(std::round(theme::fontSize * scale), 18.0f), "font fits the viewport");
+        Check(ImGui::GetFontSize() == std::round(theme::font::secondary * scale), "fixed secondary font at window DPI");
         if (BeginWindow("##test", {}, io.DisplaySize))
             ImGui::Button("Button");
         ImGui::End();
-        ImGui::PopFont();
         ImGui::Render();
         Check(ImGui::GetDrawData()->TotalVtxCount > 0, "window rendered");
         ImGui::DestroyContext();
@@ -136,6 +134,7 @@ void TestMenuGeometry()
             ImGui::NewFrame();
             const float fontSize = ImGui::GetFontSize();
             PushMenuStyle();
+            Check(ImGui::GetFontSize() == fontSize, "menu and content share the same size");
             if (!frame)
                 ImGui::OpenPopup("menu");
             ImGui::SetNextWindowPos({16, 16});

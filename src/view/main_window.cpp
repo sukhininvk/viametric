@@ -337,8 +337,11 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
                             int index, int count, bool saving, bool& autoplay)
 {
     auto* draw = ImGui::GetWindowDrawList();
-    const float em = ImGui::GetFontSize();
-    const float y = end.y - 1.1f * em;
+    const float fontSize = ImGui::GetFontSize();
+    const float y = end.y - 1.1f * fontSize;
+    // Keep the percentage at full size and fit the buttons and slider in the remaining width.
+    const float volumeRight = end.x - 4.3f * fontSize;
+    const float em = std::min(fontSize, (volumeRight - start.x) / 28);
     draw->AddRectFilled(start, end, theme::toolbar);
     DrawTimeline(start, end, player);
 
@@ -406,7 +409,6 @@ PlaybackAction DrawPlayback(ImVec2 start, ImVec2 end, const Localization& string
     draw->AddTriangleFilled({knob - 0.15f * em, y - 0.24f * em}, {knob + 0.25f * em, y},
                             {knob - 0.15f * em, y + 0.24f * em}, theme::toolbar);
 
-    const float volumeRight = end.x - 4.3f * em;
     const float volumeLeft = std::max(volumeRight - 7.5f * em, x + 8 * em);
     x = volumeLeft - 5 * em;
     if (button("player.speed", index >= 0, player.Speed() != 1))
@@ -507,10 +509,8 @@ void DrawTelemetry(ImVec2 start, ImVec2 end, const Localization& strings, VideoP
     DrawPanel(start, end, theme::toolbar);
     const float speedX = (split + end.x) / 2;
     CenterText(speedX, start.y + 1.15f * em, strings.Get("viewer.speed"));
-    ImGui::PushFont(nullptr, em * theme::speedScale / ImGui::GetStyle().FontScaleDpi);
     CenterText(speedX, (start.y + end.y) / 2, speed ? std::to_string(*speed).c_str() : "--",
                speed ? theme::text : theme::muted);
-    ImGui::PopFont();
     CenterText(speedX, end.y - 1.2f * em, strings.Get("viewer.kmh"));
 
     const float legendY = start.y + 1.15f * em;
@@ -764,7 +764,6 @@ MapPanel DrawSidebar(ImVec2 start, ImVec2 end, float gap, const Localization& st
 void DrawStatus(float height, float padding, const char* source)
 {
     // Let the viewer's background continue through the status bar.
-    ImGui::PushFont(nullptr, theme::menuFontSize);
     const auto pos = ImGui::GetWindowPos();
     const auto size = ImGui::GetWindowSize();
     const ImVec2 end{pos.x + size.x - padding, pos.y + size.y};
@@ -774,7 +773,6 @@ void DrawStatus(float height, float padding, const char* source)
     draw->PushClipRect(start, end, true);
     draw->AddText({start.x + padding, y}, ImGui::GetColorU32(ImGuiCol_Text), source);
     draw->PopClipRect();
-    ImGui::PopFont();
 }
 
 std::future<std::string> SelectFolder(SDL_Window* window)
@@ -933,7 +931,6 @@ void MainWindow::DrawMapWindow()
     // Keep the top strip draggable without painting a caption over the map.
     titleBar.height = titleBar.hiddenTop + titleBar.minimumHeight;
     const auto* viewport = ImGui::GetMainViewport();
-    ui::PushFittedFont(20, 11);
     if (ui::BeginWindow("##mapWindow", viewport->Pos, viewport->Size, {}, ImGuiWindowFlags_NoScrollWithMouse))
     {
         const ImVec2 end{viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y};
@@ -941,7 +938,6 @@ void MainWindow::DrawMapWindow()
         titleBar.mapChanged = DrawMap(start, end, float(titleBar.minimumHeight));
     }
     ImGui::End();
-    ImGui::PopFont();
 }
 
 MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList& recordings, bool blocked)
@@ -952,8 +948,6 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
                                  strings_.Get("player.saveError"), SDL_GetRenderWindow(renderer_));
     Action action = Action::None;
     auto& titleBar = ui::TitleBar::Current();
-    // Keep room for all three tabs and the chart legend on high-DPI displays.
-    ui::PushFittedFont(60, 32);
     const float em = ImGui::GetFontSize();
     if (titleBar.BeginMenuBar())
     {
@@ -1074,7 +1068,6 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         DrawStatus(statusHeight, gap + menu.barItemPadding, source);
     }
     ImGui::End();
-    ImGui::PopFont();
     return action;
 }
 } // namespace viametric

@@ -217,7 +217,7 @@ bool MapView::Draw(ImVec2 start, ImVec2 end, const Localization& strings,
         return false;
     const ImVec2 mid{start.x + size.x / 2, start.y + size.y / 2};
     const float em = ImGui::GetFontSize();
-    const double tile = std::round(256 * em / 15);
+    const double tile = std::round(256 * ImGui::GetStyle().FontScaleDpi);
     const auto current = data ? data->InterpolatedFixAt(seconds) : std::nullopt;
     const bool newClip = data != clip_.lock();
     clip_ = data;

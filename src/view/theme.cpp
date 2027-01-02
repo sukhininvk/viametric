@@ -81,7 +81,6 @@ float MenuLayout::DriveFieldWidth(const char* preview, float fileMenuWidth, floa
 void PushMenuStyle()
 {
     const MenuLayout menu;
-    ImGui::PushFont(nullptr, theme::menuFontSize);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, menu.rounding);
     ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding, menu.rounding);
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, menu.rounding);
@@ -99,7 +98,6 @@ void PopMenuStyle()
 {
     ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(6);
-    ImGui::PopFont();
 }
 
 static void DrawMenuShadow(float clipTop)
@@ -170,14 +168,6 @@ void SetItemTooltip(const char* text)
     }
     ImGui::PopStyleVar(2);
     PopMenuStyle();
-}
-
-void PushFittedFont(float columns, float rows)
-{
-    const auto& style = ImGui::GetStyle();
-    const auto size = ImGui::GetMainViewport()->Size;
-    ImGui::PushFont(nullptr, std::min({style.FontSizeBase, size.x / (columns * style.FontScaleDpi),
-                                      size.y / (rows * style.FontScaleDpi)}));
 }
 
 float PanelSplitter(const char* id, SplitAxis axis, ImVec2 start, ImVec2 end, float gap,

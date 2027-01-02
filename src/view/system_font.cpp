@@ -65,7 +65,7 @@ bool LoadInterfaceFont(ImFontAtlas& fonts)
     if (!root)
         return false;
     const std::string directory = std::string(root) + "/Fonts/";
-    // ImGui sizes by ascent + descent. Fit a 14 px Segoe em in the 15 px UI line.
+    // Compensate for Segoe's ascent and descent in ImGui's line height.
     return TryFont(fonts, (directory + "SegUIVar.ttf").c_str(), 0, 1.24f) ||
            TryFont(fonts, (directory + "segoeui.ttf").c_str(), 0, 1.24f) ||
            TryFont(fonts, (directory + "tahoma.ttf").c_str()) ||

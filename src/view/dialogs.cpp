@@ -197,12 +197,10 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
 MainWindow::Action MainWindow::DrawAboutDialog()
 {
     return DrawDialog(strings_, strings_.Get("about.title"), false, [&] {
-        ImGui::PushFont(nullptr, 1.4f * theme::fontSize);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accentText);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(strings_.Get("app.title"));
         ImGui::PopStyleColor();
-        ImGui::PopFont();
         ImGui::TextWrapped("%s", strings_.Get("about.description"));
         ImGui::Spacing();
 
