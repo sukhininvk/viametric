@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include <cmath>
 #include <initializer_list>
 
 namespace viametric
@@ -147,7 +148,10 @@ MainWindow::Action DrawDialog(const Localization& strings, const char* title, bo
             ImGui::TextWrapped("%s", error);
             ImGui::PopStyleColor();
         }
-        const float footer = ImGui::GetFrameHeightWithSpacing() + (framed ? ImGui::GetStyle().ItemSpacing.y + 2 : 0);
+        // Match the About button's bottom inset to its right inset without moving the heading.
+        const float scale = ImGui::GetStyle().FontScaleDpi;
+        const float footer = ImGui::GetFrameHeightWithSpacing() + (framed ? ImGui::GetStyle().ItemSpacing.y + 2
+            : std::round(theme::dialogPadding.x * scale) - std::round(theme::dialogPadding.y * scale));
         if (framed)
         {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::panel);
