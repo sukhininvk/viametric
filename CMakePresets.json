@@ -56,6 +56,12 @@
         },
         { "name": "windows-debug", "inherits": ["windows", "debug"], "displayName": "Windows x64 Debug" },
         { "name": "windows-release", "inherits": ["windows", "release"], "displayName": "Windows x64 Release" },
+        {
+            "name": "windows-light",
+            "inherits": "windows-release",
+            "displayName": "Windows x64 Release Light",
+            "cacheVariables": { "VIAMETRIC_LIGHT": true }
+        },
         { "name": "linux-debug", "inherits": ["linux", "debug"], "displayName": "Linux Debug" },
         { "name": "linux-release", "inherits": ["linux", "release"], "displayName": "Linux Release" },
         { "name": "macos-debug", "inherits": ["macos", "debug"], "displayName": "macOS Debug" },
@@ -65,6 +71,7 @@
         { "name": "app", "hidden": true, "targets": ["viametric"] },
         { "name": "windows-debug", "inherits": "app", "configurePreset": "windows-debug" },
         { "name": "windows-release", "inherits": "app", "configurePreset": "windows-release" },
+        { "name": "windows-light", "inherits": "app", "configurePreset": "windows-light" },
         { "name": "linux-debug", "inherits": "app", "configurePreset": "linux-debug" },
         { "name": "linux-release", "inherits": "app", "configurePreset": "linux-release" },
         { "name": "macos-debug", "inherits": "app", "configurePreset": "macos-debug" },
@@ -72,6 +79,7 @@
     ],
     "packagePresets": [
         { "name": "windows-release", "configurePreset": "windows-release" },
+        { "name": "windows-light", "configurePreset": "windows-light" },
         { "name": "linux-release", "configurePreset": "linux-release" },
         { "name": "macos-release", "configurePreset": "macos-release" }
     ],
@@ -82,6 +90,14 @@
                 { "type": "configure", "name": "windows-release" },
                 { "type": "build", "name": "windows-release" },
                 { "type": "package", "name": "windows-release" }
+            ]
+        },
+        {
+            "name": "windows-light-deploy",
+            "steps": [
+                { "type": "configure", "name": "windows-light" },
+                { "type": "build", "name": "windows-light" },
+                { "type": "package", "name": "windows-light" }
             ]
         },
         {
@@ -112,6 +128,13 @@
             "steps": [
                 { "type": "configure", "name": "windows-release" },
                 { "type": "build", "name": "windows-release" }
+            ]
+        },
+        {
+            "name": "windows-light",
+            "steps": [
+                { "type": "configure", "name": "windows-light" },
+                { "type": "build", "name": "windows-light" }
             ]
         },
         {

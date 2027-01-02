@@ -81,15 +81,17 @@ namespace viametric::ui
 struct MenuLayout
 {
     MenuLayout();
+    float ItemWidth(const char* label, const char* shortcut = nullptr) const;
     float rowHeight;
     float inset;
     float barItemPadding;
     float rounding;
     float textPadding;
     float labelOffset;
-    float width;
+    float driveFieldWidth;
 };
 
+bool LoadInterfaceFont(ImFontAtlas& fonts);
 void ApplyTheme(float displayScale);
 void PushMenuStyle();
 void PopMenuStyle();

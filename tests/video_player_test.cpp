@@ -1,8 +1,10 @@
 #include "view/video_player.h"
 #include "model/telemetry.h"
+#include "video_frame.h"
 
 #include <SDL3/SDL.h>
 
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 
@@ -136,6 +138,28 @@ void TestAutoplay(VideoPlayer& player, const char* first, const char* second)
           "disabling autoplay discards the prepared clip");
 }
 
+// Exercise both video paths even when no recording is supplied to CTest.
+void TestVideoFormats(SDL_Renderer* renderer)
+{
+    auto frame = viametric::video::Own<av_frame_free>(av_frame_alloc());
+    Check(frame != nullptr, "allocate video frame");
+    frame->format = AV_PIX_FMT_YUV420P;
+    frame->width = frame->height = 32;
+    Check(av_frame_get_buffer(frame.get(), 0) == 0, "allocate YUV planes");
+    for (int i = 0; i < 3; ++i)
+        std::memset(frame->data[i], 128, frame->linesize[i] * (i == 0 ? 32 : 16));
+
+    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(
+        SDL_CreateTexture(renderer, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STREAMING, 32, 32),
+        SDL_DestroyTexture);
+    Check(texture && SDL_UpdateYUVTexture(texture.get(), nullptr, frame->data[0], frame->linesize[0],
+        frame->data[1], frame->linesize[1], frame->data[2], frame->linesize[2]), "upload YUV video");
+    auto preview = viametric::video::ScaleFrame(*frame, {16, 16});
+    Uint8 r, g, b, a;
+    Check(preview && SDL_ReadSurfacePixel(preview.get(), 8, 8, &r, &g, &b, &a) &&
+          a == 255 && r > 100 && g > 100 && b > 100, "opaque RGBA preview");
+}
+
 void TestPlayer(int argc, char** argv)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
@@ -144,6 +168,7 @@ void TestPlayer(int argc, char** argv)
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
         SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
     Check(renderer != nullptr, "SDL renderer");
+    TestVideoFormats(renderer.get());
     VideoPlayer player(renderer.get());
     player.SetSpeed(8);
     Check(player.Speed() == 8, "8x playback speed");

@@ -18,6 +18,8 @@ if(MSVC AND DEFINED VIAMETRIC_MSVC_ARCH)
     endif()
 endif()
 
+include(cmake/Release.cmake)
+
 block(PROPAGATE ffmpeg_components)
     include(cmake/Dependencies.cmake)
 endblock()
@@ -28,6 +30,17 @@ target_include_directories(viametric_player PUBLIC include)
 list(TRANSFORM ffmpeg_components PREPEND "FFmpeg::" OUTPUT_VARIABLE ffmpeg_targets)
 target_link_libraries(viametric_player PUBLIC SDL3::SDL3 ${ffmpeg_targets})
 
+add_library(viametric_theme STATIC src/view/theme.cpp src/view/system_font.cpp)
+target_compile_features(viametric_theme PUBLIC cxx_std_20)
+target_include_directories(viametric_theme PUBLIC include)
+target_link_libraries(viametric_theme PUBLIC ImGui::ImGui)
+if(APPLE)
+    target_link_libraries(viametric_theme PRIVATE "-framework CoreText" "-framework CoreFoundation")
+elseif(NOT WIN32)
+    find_package(Fontconfig REQUIRED)
+    target_link_libraries(viametric_theme PRIVATE Fontconfig::Fontconfig)
+endif()
+
 add_executable(viametric WIN32
     src/main.cpp
     src/application.cpp
@@ -37,7 +50,6 @@ add_executable(viametric WIN32
     src/model/removable_drives.cpp
     src/presenter/main_presenter.cpp
     src/view/main_window.cpp
-    src/view/theme.cpp
     src/view/title_bar.cpp
     src/view/map_tiles.cpp
     src/view/map_view.cpp
@@ -46,24 +58,23 @@ add_executable(viametric WIN32
 )
 target_compile_features(viametric PRIVATE cxx_std_20)
 target_include_directories(viametric PRIVATE include)
+# Localization parses memory buffers and never uses JSON stream operators.
+target_compile_definitions(viametric PRIVATE JSON_NO_IO)
 
 # Copy edited translations even when the executable does not need relinking.
 set(resource_dir "$<TARGET_FILE_DIR:viametric>/resources")
 if(APPLE)
     set(resource_dir "$<TARGET_BUNDLE_CONTENT_DIR:viametric>/Resources/resources")
 endif()
-set(interface_font "${PROJECT_SOURCE_DIR}/vendor/imgui/misc/fonts/DroidSans.ttf")
 add_custom_target(viametric_resources
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
         "${PROJECT_SOURCE_DIR}/resources" "${resource_dir}"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${interface_font}" "${resource_dir}/DroidSans.ttf"
     VERBATIM)
 add_dependencies(viametric viametric_resources)
 
 target_link_libraries(viametric PRIVATE
     viametric_player
-    ImGui::ImGui
+    viametric_theme
     CURL::libcurl
     SQLite::SQLite3
     nlohmann_json::nlohmann_json
@@ -76,10 +87,8 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(theme_test tests/theme_test.cpp src/view/theme.cpp)
-    target_compile_features(theme_test PRIVATE cxx_std_20)
-    target_include_directories(theme_test PRIVATE include)
-    target_link_libraries(theme_test PRIVATE ImGui::ImGui)
+    add_executable(theme_test tests/theme_test.cpp)
+    target_link_libraries(theme_test PRIVATE viametric_theme)
     add_test(NAME theme COMMAND theme_test)
 
     add_executable(recorder_settings_test tests/recorder_settings_test.cpp src/model/recorder_settings.cpp)
@@ -98,6 +107,7 @@ if(BUILD_TESTING)
     add_test(NAME telemetry COMMAND telemetry_test)
 
     add_executable(video_player_test tests/video_player_test.cpp)
+    target_include_directories(video_player_test PRIVATE src/view)
     target_link_libraries(video_player_test PRIVATE viametric_player)
     add_test(NAME video_player COMMAND video_player_test)
 endif()

@@ -16,17 +16,28 @@ void Check(bool condition, const char* message)
         throw std::runtime_error(message);
 }
 
+ImGuiIO& CreateTestContext(float scale)
+{
+    ImGui::CreateContext();
+    ApplyTheme(scale);
+    auto& io = ImGui::GetIO();
+    Check(LoadInterfaceFont(*io.Fonts), "system font with Cyrillic support");
+    io.IniFilename = nullptr;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    io.DisplaySize = {1080, 640};
+    return io;
+}
+
 void TestTheme()
 {
     for (float scale : {1.0f, 2.0f})
     {
-        ImGui::CreateContext();
-        ApplyTheme(scale);
-        auto& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-        io.DisplaySize = {1080, 640};
+        auto& io = CreateTestContext(scale);
         ImGui::NewFrame();
+        auto* font = ImGui::GetFontBaked();
+        for (ImWchar c = 0x0410; c <= 0x044F; ++c)
+            Check(font->FindGlyphNoFallback(c), "missing Russian letter");
+        Check(font->FindGlyphNoFallback(0x0401) && font->FindGlyphNoFallback(0x0451), "missing Yo");
         const auto& style = ImGui::GetStyle();
         Check(style.FrameRounding == std::trunc(theme::rounding * scale) &&
               style.ChildRounding == std::trunc(theme::panelRounding * scale) &&
@@ -51,15 +62,10 @@ void TestMenuGeometry()
 {
     for (float scale : {1.0f, 1.25f, 1.5f, 1.75f, 2.0f})
     {
-        ImGui::CreateContext();
-        ApplyTheme(scale);
-        auto& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-        io.DisplaySize = {1080, 640};
+        CreateTestContext(scale);
         const MenuLayout menu;
-        // The first frame measures the popup, the second uses its fitted size.
-        for (int frame = 0; frame < 2; ++frame)
+        // Resize the same popup from a command menu to a compact speed menu.
+        for (int frame = 0; frame < 4; ++frame)
         {
             ImGui::NewFrame();
             const float fontSize = ImGui::GetFontSize();
@@ -67,18 +73,29 @@ void TestMenuGeometry()
             if (!frame)
                 ImGui::OpenPopup("menu");
             ImGui::SetNextWindowPos({16, 16});
-            ImGui::SetNextWindowSizeConstraints({menu.width, 0}, {FLT_MAX, FLT_MAX});
+            const bool speed = frame >= 2;
+            const char* firstLabel = speed ? "1x" : "Exit";
+            const char* secondLabel = speed ? "0.5x" : "Select folder";
+            const float width = std::max(menu.ItemWidth(firstLabel, speed ? nullptr : "Alt+F4"),
+                                         menu.ItemWidth(secondLabel, speed ? nullptr : "Ctrl+O"));
+            ImGui::SetNextWindowSizeConstraints({width, 0}, {width, FLT_MAX});
             Check(ImGui::BeginPopup("menu"), "menu opens");
             BeginMenuRows();
-            ImGui::MenuItem("First");
+            ImGui::MenuItem(firstLabel);
             const auto first = ImGui::GetItemRectMin();
             const auto firstEnd = ImGui::GetItemRectMax();
-            ImGui::MenuItem("Second");
+            ImGui::MenuItem(secondLabel);
             if (frame)
             {
                 const auto pos = ImGui::GetWindowPos();
                 const auto size = ImGui::GetWindowSize();
                 const auto& style = ImGui::GetStyle();
+                const float labelEnd = menu.labelOffset + ImGui::CalcTextSize(secondLabel).x;
+                if (speed)
+                    Check(size.x >= labelEnd + menu.textPadding && size.x < 96 * scale, "compact speed menu");
+                else
+                    Check(size.x == labelEnd + 3 * menu.textPadding + ImGui::CalcTextSize("Ctrl+O").x,
+                          "command menu fits label and shortcut");
                 Check(style.PopupBorderSize == 0 && style.PopupRounding == style.MenuItemRounding &&
                       style.PopupRounding == style.FrameRounding, "consistent menu corners");
                 const float gap = std::round(3 * scale);

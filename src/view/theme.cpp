@@ -59,7 +59,16 @@ MenuLayout::MenuLayout()
     rounding = std::round(6 * scale);
     textPadding = std::round(10 * scale);
     labelOffset = std::round(32 * scale);
-    width = std::round(258 * scale);
+    driveFieldWidth = std::round(258 * scale);
+}
+
+float MenuLayout::ItemWidth(const char* label, const char* shortcut) const
+{
+    float width = labelOffset + ImGui::CalcTextSize(label).x + textPadding;
+    if (shortcut)
+        width += 2 * textPadding + ImGui::CalcTextSize(shortcut).x;
+    // The highlight extends into the symmetric window padding on both sides.
+    return std::max(width, 2 * labelOffset);
 }
 
 void PushMenuStyle()

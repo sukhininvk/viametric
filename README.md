@@ -164,6 +164,9 @@ git submodule update --init --recursive
 | Linux | `cmake --workflow --preset linux-debug` | `cmake --workflow --preset linux-release` |
 | macOS | `cmake --workflow --preset macos-debug` | `cmake --workflow --preset macos-release` |
 
+Для Windows также есть профиль Light. Команда `cmake --workflow --preset windows-light`
+собирает Release с динамической средой выполнения MSVC в `out/build/windows-light/`.
+
 Чтобы посмотреть доступные профили, выполните `cmake --list-presets=all`.
 У конфигурации и сборки одинаковые имена. Их можно запускать отдельно,
 например при смене компилятора или параметров CMake.
@@ -193,8 +196,8 @@ cmake --build --preset windows-debug --parallel 1
 
 Установите Visual Studio или Build Tools с инструментами разработки на C++,
 Windows SDK и CMake Tools. В терминале MSYS2 выполните `pacman -S make`.
-В Visual Studio откройте папку проекта и выберите `windows-debug` или
-`windows-release` рядом с `Local Machine`. Для сборки из командной строки
+В Visual Studio откройте папку проекта и выберите `windows-debug`,
+`windows-release` или `windows-light` рядом с `Local Machine`. Для сборки из командной строки
 откройте **x64 Native Tools Command Prompt for VS** в корне проекта.
 В этом терминале уже настроено окружение MSVC x64.
 
@@ -217,10 +220,11 @@ cmake --preset windows-debug -DFFMPEG_BASH=D:/msys64/usr/bin/bash.exe -DFFMPEG_M
 ### Linux
 
 Для Ubuntu 24.04 с X11, Wayland и ALSA установите инструменты сборки,
-OpenSSL и библиотеки разработки SDL
+OpenSSL, Fontconfig, шрифт с кириллицей и библиотеки разработки SDL
 
 ```sh
 sudo apt install build-essential git cmake ninja-build pkg-config libssl-dev \
+  libfontconfig-dev fonts-dejavu-core \
   libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
   libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
   libwayland-dev wayland-protocols libgl-dev libegl-dev
@@ -253,15 +257,42 @@ open out/build/macos-release/viametric.app
 
 | Система | Команда | Содержимое архива |
 | --- | --- | --- |
-| Windows x64 | `cmake --workflow --preset windows-deploy` | ZIP с `viametric.exe`, DLL FFmpeg и средой выполнения MSVC |
+| Windows x64 Portable | `cmake --workflow --preset windows-deploy` | ZIP с `viametric.exe`, DLL FFmpeg и ресурсами |
+| Windows x64 Light | `cmake --workflow --preset windows-light-deploy` | ZIP с суффиксом `-light`, требует установленной среды выполнения MSVC |
 | Linux | `cmake --workflow --preset linux-deploy` | tar.gz с `viametric` и библиотеками FFmpeg в `lib/` |
 | macOS | `cmake --workflow --preset macos-deploy` | tar.gz с `viametric.app` и встроенными библиотеками FFmpeg |
 
 Архив и файл контрольной суммы SHA-256 появятся в
-`out/build/<система>-release/packages/`. Распакуйте архив целиком, сохранив
-папки с переводами, шрифтом и лицензиями. Для Linux нужна совместимая система
-с OpenSSL 3 и библиотеками графического окружения. Сборка macOS имеет локальную
+`out/build/<профиль>/packages/`, например `out/build/windows-light/packages/`.
+Распакуйте архив целиком, сохранив
+папки с переводами и лицензиями. Для Linux нужна совместимая система
+с OpenSSL 3, Fontconfig и библиотеками графического окружения. Сборка macOS имеет локальную
 подпись ad hoc и не проходит нотариальную проверку Apple.
+
+Шрифты в архив не входят. Для обоих языков интерфейса нужен системный шрифт
+с латиницей и полным русским алфавитом, включая «Ё» и «ё». В Windows приложение
+пробует Segoe UI Variable, Segoe UI, Tahoma и Arial. В macOS Core Text выбирает
+системный шрифт для русского языка, запасной вариант — Arial. В Linux Fontconfig
+подбирает шрифт без засечек. Если подходящего шрифта нет, в Ubuntu можно
+установить DejaVu Sans командой `sudo apt install fonts-dejavu-core`.
+
+В Release компоновщик удаляет неиспользуемый код. Если компилятор поддерживает
+LTO, CMake включает межмодульную оптимизацию приложения и статических библиотек.
+Она может увеличить расход ОЗУ при линковке. Для отключения передайте
+`-DVIAMETRIC_LTO=OFF` при конфигурации. FFmpeg собирается отдельно.
+
+В Windows выберите подходящий вариант.
+
+- **Portable** (`windows-release`) по умолчанию встраивает нужные части среды
+  выполнения MSVC и стандартной библиотеки C++ в приложение (`/MT`). При упаковке
+  CMake проверяет импорты через `dumpbin` и добавляет необходимые DLL MSVC,
+  в том числе при ручном выборе `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL`.
+  Для возврата к настройкам по умолчанию используйте `-UCMAKE_MSVC_RUNTIME_LIBRARY`.
+- **Light** (`windows-light`) собирает приложение и FFmpeg с `/MD` и оставляет
+  DLL MSVC за пределами архива. Перед запуском установите или обновите
+  [Microsoft Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe).
+  Если установка недоступна, используйте Portable. В обоих вариантах четыре
+  DLL FFmpeg с номерами версий поставляются рядом с EXE.
 
 По умолчанию локальная версия равна `0.0.0`. Чтобы задать версию, установить
 готовые файлы в отдельный каталог и собрать архив, выполните, например,
@@ -273,8 +304,8 @@ cmake --install out/build/windows-release --prefix out/install/windows-release
 cpack --preset windows-release
 ```
 
-Параметр `--check-install` у исполняемого файла проверяет запуск, доступность
-переводов и шрифта без открытия окна. При успехе процесс возвращает код 0.
+Параметр `--check-install` проверяет загрузку переводов и системного шрифта
+с поддержкой кириллицы без открытия окна. При успехе процесс возвращает код 0.
 
 ### GitHub Actions
 
@@ -282,7 +313,7 @@ cpack --preset windows-release
 
 - **Проверка без публикации.** Когда workflow появится в основной ветке,
   откройте **Actions → Deploy Viametric → Run workflow** и выберите ветку.
-  Готовые архивы для Windows x64, Ubuntu 24.04 x64 и macOS arm64 доступны
+  Готовые архивы для Windows x64 (Portable и Light), Ubuntu 24.04 x64 и macOS arm64 доступны
   в **Artifacts** в течение 14 дней.
 - **Публикация.** Отправьте в GitHub тег формата `v1.2.3` на коммите, который
   содержит workflow. После успешной сборки всех платформ, тестов CTest и

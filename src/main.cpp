@@ -1,5 +1,6 @@
 #include "application.h"
 #include "localization.h"
+#include "view/theme.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -19,9 +20,10 @@ int main(int argc, char** argv)
         const auto resources = std::string(base) + "resources/";
         viametric::Localization strings;
         strings.Load(resources + "locales");
-        SDL_PathInfo font{};
-        return std::string_view(strings.Get("app.title")) != "app.title" &&
-               SDL_GetPathInfo((resources + "DroidSans.ttf").c_str(), &font) && font.size > 0
+        ImGui::CreateContext();
+        const bool hasFont = viametric::ui::LoadInterfaceFont(*ImGui::GetIO().Fonts);
+        ImGui::DestroyContext();
+        return hasFont && std::string_view(strings.Get("app.title")) != "app.title"
             ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 

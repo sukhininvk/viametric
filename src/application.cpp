@@ -21,28 +21,6 @@ namespace
 {
 enum class WindowKind { Player, Settings, Map };
 
-bool LoadInterfaceFont(ImFontAtlas& fonts)
-{
-    ImFontConfig config;
-    config.Flags |= ImFontFlags_NoLoadError;
-#ifdef SDL_PLATFORM_WINDOWS
-    if (const char* root = SDL_getenv("SYSTEMROOT"))
-    {
-        const std::string directory = std::string(root) + "/Fonts/";
-        // ImGui sizes by ascent + descent. Fit a 14 px Segoe em in the 15 px UI line.
-        config.ExtraSizeScale = 1.24f;
-        for (const char* file : {"SegUIVar.ttf", "segoeui.ttf"})
-            if (fonts.AddFontFromFileTTF((directory + file).c_str(), theme::fontSize, &config))
-                return true;
-        config.ExtraSizeScale = 1.0f;
-    }
-#endif
-    fonts.AddFontDefaultVector();
-    config.MergeMode = true;
-    const auto fallback = std::string(SDL_GetBasePath()) + "resources/DroidSans.ttf";
-    return fonts.AddFontFromFileTTF(fallback.c_str(), 0.0f, &config) != nullptr;
-}
-
 SDL_Rect WindowBounds(SDL_Window* parent, float scale, WindowKind kind)
 {
     SDL_Rect bounds{};
@@ -128,7 +106,7 @@ struct FrameRenderer
         io.UserData = &titleBar;
         io.IniFilename = nullptr;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        if (!LoadInterfaceFont(*io.Fonts))
+        if (!ui::LoadInterfaceFont(*io.Fonts))
             return SDL_SetError("%s", strings.Get("error.font"));
 
         platformReady = ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);

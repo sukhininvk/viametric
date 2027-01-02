@@ -16,6 +16,8 @@ jobs:
         include:
           - os: windows-2025
             preset: windows-release
+          - os: windows-2025
+            preset: windows-light
           - os: ubuntu-24.04
             preset: linux-release
           - os: macos-15
@@ -51,7 +53,7 @@ jobs:
         env:
           MSYS_ROOT: ${{ steps.msys.outputs.msys2-location }}
         run: |
-          cmake --preset windows-release "-DVIAMETRIC_VERSION=$env:VERSION" `
+          cmake --preset ${{ matrix.preset }} "-DVIAMETRIC_VERSION=$env:VERSION" `
             "-DFFMPEG_BASH=$env:MSYS_ROOT/usr/bin/bash.exe" `
             "-DFFMPEG_MAKE=$env:MSYS_ROOT/usr/bin/make.exe"
 
@@ -60,6 +62,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build pkg-config libssl-dev \
+            libfontconfig-dev fonts-dejavu-core \
             libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev wayland-protocols libgl-dev libegl-dev
@@ -98,7 +101,24 @@ jobs:
             macOS)   app=(*/viametric.app/Contents/MacOS/viametric)
                      codesign --verify --deep --strict */viametric.app ;;
           esac
+          test -z "$(find . -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' -o -iname '*.otc' \) -print -quit)"
           SDL_PREFERRED_LOCALES=en "./${app[0]}" --check-install
+          SDL_PREFERRED_LOCALES=ru "./${app[0]}" --check-install
+
+      - name: Check Light runtime dependencies
+        if: matrix.preset == 'windows-light'
+        shell: pwsh
+        working-directory: out/build/windows-light/packages/check
+        run: |
+          $app = Get-Item "viametric-*-windows-x64-light/viametric.exe" -ErrorAction Stop
+          $extra = Get-ChildItem -Recurse -Filter *.dll | Where-Object {
+            $_.Name -notmatch '^(avcodec|avformat|avutil|swscale)-[0-9]+\.dll$'
+          }
+          if ($extra) { throw "Unexpected DLLs in Light package: $extra" }
+          $imports = dumpbin /nologo /dependents $app.FullName
+          if ($LASTEXITCODE -ne 0 -or !($imports -match 'VCRUNTIME[0-9]+\.dll')) {
+            throw "Light must use the installed Visual C++ Redistributable"
+          }
 
       - name: Include the matching FFmpeg source with releases
         if: github.event_name == 'push' && runner.os == 'Linux'
@@ -132,11 +152,13 @@ jobs:
         working-directory: packages
         run: |
           checksums=(*.sha256)
-          test "${#checksums[@]}" -eq 4
+          # Two Windows packages, Linux, macOS and the matching FFmpeg source.
+          test "${#checksums[@]}" -eq 5
           sha256sum --check --strict "${checksums[@]}"
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" \
+            --notes "Windows Light requires the [Visual C++ Redistributable x64](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). The standard Windows ZIP is portable." \
             --verify-tag --title "Viametric $GITHUB_REF_NAME" --generate-notes

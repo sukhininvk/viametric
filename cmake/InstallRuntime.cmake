@@ -1,0 +1,18 @@
+# Follow direct and transitive imports of the EXE and bundled DLLs at install time.
+cmake_policy(VERSION 3.26)
+while(pending)
+    list(POP_FRONT pending binary)
+    execute_process(COMMAND "${dumpbin}" /nologo /dependents "${binary}"
+        OUTPUT_VARIABLE imports COMMAND_ERROR_IS_FATAL ANY)
+    string(TOLOWER "${imports}" imports)
+    string(REGEX MATCHALL "[a-z0-9_]+[.]dll" imports "${imports}")
+    foreach(candidate IN LISTS redist)
+        get_filename_component(name "${candidate}" NAME)
+        string(TOLOWER "${name}" name)
+        if(name IN_LIST imports)
+            list(REMOVE_ITEM redist "${candidate}")
+            list(APPEND pending "${candidate}")
+            file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}" TYPE FILE FILES "${candidate}")
+        endif()
+    endforeach()
+endwhile()

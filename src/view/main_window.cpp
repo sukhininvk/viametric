@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -260,8 +261,16 @@ void DrawMenuIcon(MenuIcon icon, ImVec2 center)
     }
 }
 
-bool CommandItem(const char* label, MenuIcon icon, const char* shortcut = nullptr, bool enabled = true)
+struct MenuCommand
 {
+    const char* label;
+    MenuIcon icon;
+    const char* shortcut = nullptr;
+};
+
+bool CommandItem(const MenuCommand& command, bool enabled = true)
+{
+    const auto& [label, icon, shortcut] = command;
     const ui::MenuLayout menu;
     ImGui::BeginDisabled(!enabled);
     const bool pressed = ImGui::MenuItem(label);
@@ -285,21 +294,27 @@ void DrawSpeedMenu(float x, VideoPlayer& player)
     if (!ImGui::IsPopupOpen("##rates"))
         return;
 
-    const float bottom = ImGui::GetItemRectMin().y - ui::MenuLayout().inset;
-    const auto& style = ImGui::GetStyle();
-    ImGui::SetNextWindowPos({x, bottom}, ImGuiCond_Always, {0.5f, 1.0f});
-    ImGui::SetNextWindowSizeConstraints({96 * style.FontScaleDpi, 0},
-                                        {FLT_MAX, bottom - ImGui::GetMainViewport()->WorkPos.y});
+    static constexpr struct { float value; const char* label; } rates[] = {
+        {8, "8x"}, {4, "4x"}, {2, "2x"}, {1.5f, "1.5x"}, {1, "1x"}, {0.5f, "0.5x"}
+    };
     ui::PushMenuStyle();
+    const ui::MenuLayout menu;
+    const float bottom = ImGui::GetItemRectMin().y - menu.inset;
+    const float maxHeight = bottom - ImGui::GetMainViewport()->WorkPos.y;
+    float width = 0;
+    for (const auto& rate : rates)
+        width = std::max(width, menu.ItemWidth(rate.label));
+    if (std::size(rates) * menu.rowHeight + 2 * menu.inset > maxHeight)
+        width += ImGui::GetStyle().ScrollbarSize;
+    ImGui::SetNextWindowPos({x, bottom}, ImGuiCond_Always, {0.5f, 1.0f});
+    ImGui::SetNextWindowSizeConstraints({width, 0}, {width, maxHeight});
     if (ImGui::BeginPopup("##rates"))
     {
         ui::BeginMenuRows();
-        for (float value : {8.0f, 4.0f, 2.0f, 1.5f, 1.0f, 0.5f})
+        for (const auto& [value, label] : rates)
         {
-            char rate[16];
-            std::snprintf(rate, sizeof(rate), "%gx", value);
             const bool selected = value == player.Speed();
-            if (CommandItem(rate, selected ? MenuIcon::Check : MenuIcon::None))
+            if (CommandItem({label, selected ? MenuIcon::Check : MenuIcon::None}))
                 player.SetSpeed(value);
             if (selected)
                 ImGui::SetItemDefaultFocus();
@@ -781,9 +796,13 @@ void PrepareMenuPopup(bool shortcutPressed)
     ui::BeginMenuRows(ui::TitleBar::Current().height - ui::MenuLayout().inset);
 }
 
-bool BeginCommandMenu(const char* label, bool shortcutPressed)
+bool BeginCommandMenu(const char* label, bool shortcutPressed, std::initializer_list<MenuCommand> commands)
 {
-    ImGui::SetNextWindowSizeConstraints({ui::MenuLayout().width, 0}, {FLT_MAX, FLT_MAX});
+    const ui::MenuLayout menu;
+    float width = 0;
+    for (const auto& command : commands)
+        width = std::max(width, menu.ItemWidth(command.label, command.shortcut));
+    ImGui::SetNextWindowSizeConstraints({width, 0}, {width, FLT_MAX});
     const bool open = ImGui::BeginMenu(label);
     if (open)
         PrepareMenuPopup(shortcutPressed);
@@ -810,7 +829,7 @@ std::string ShortDriveLabel(const char* label, float width)
 }
 
 bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings, const Localization& strings,
-                       float menuRight, bool shortcutPressed)
+                       const MenuCommand& folderCommand, float menuRight, bool shortcutPressed)
 {
     const auto* selected = drives.Selected();
     const bool empty = drives.Items().empty();
@@ -826,7 +845,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     ImGui::SetCursorPosY(bottom - menu.rowHeight);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float remaining = menuRight - pos.x - ImGui::GetStyle().ItemSpacing.x - 2 * em;
-    const float width = std::floor(std::clamp(remaining, 4 * em, menu.width));
+    const float width = std::floor(std::clamp(remaining, 4 * em, menu.driveFieldWidth));
     const bool open = ImGui::IsPopupOpen("##drives");
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1);
     ImGui::PushStyleColor(ImGuiCol_Button, open ? theme::menuHover : theme::menuField);
@@ -852,10 +871,20 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
     if (!shortPreview.empty() && !ImGui::IsPopupOpen("##drives"))
         ui::SetItemTooltip(preview);
 
+    if (!ImGui::IsPopupOpen("##drives"))
+        return false;
+
     bool selectFolder = false;
-    const float listWidth = std::min(menu.width, ImGui::GetWindowWidth() - pos.x - menu.inset);
+    constexpr int maxRows = 8;
+    float listWidth = menu.ItemWidth(folderCommand.label, folderCommand.shortcut);
+    for (const auto& drive : drives.Items())
+        listWidth = std::max(listWidth, menu.ItemWidth(drive.displayName.c_str()));
+    // The folder command and separator also take up space in the list.
+    if (drives.Items().size() + 1 >= maxRows)
+        listWidth += ImGui::GetStyle().ScrollbarSize;
+    listWidth = std::min(std::max(width, listWidth), ImGui::GetWindowWidth() - pos.x - menu.inset);
     ImGui::SetNextWindowPos({pos.x, bottom + menu.inset});
-    ImGui::SetNextWindowSizeConstraints({listWidth, 0}, {listWidth, 8 * menu.rowHeight + 2 * menu.inset});
+    ImGui::SetNextWindowSizeConstraints({listWidth, 0}, {listWidth, maxRows * menu.rowHeight + 2 * menu.inset});
     if (ImGui::BeginPopup("##drives"))
     {
         PrepareMenuPopup(shortcutPressed);
@@ -866,7 +895,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
             const char* label = drive.displayName.c_str();
             const auto shortened = ShortDriveLabel(label, labelWidth);
             ImGui::PushID(drive.root.c_str());
-            if (CommandItem(shortened.empty() ? label : shortened.c_str(), active ? MenuIcon::Check : MenuIcon::Card))
+            if (CommandItem({shortened.empty() ? label : shortened.c_str(), active ? MenuIcon::Check : MenuIcon::Card}))
                 drives.Select(drive);
             if (active)
                 ImGui::SetItemDefaultFocus();
@@ -876,7 +905,7 @@ bool DrawDriveSelector(RemovableDrives& drives, const RecordingList& recordings,
         }
         if (!empty)
             ImGui::Separator();
-        selectFolder = CommandItem(strings.Get("menu.selectFolder"), MenuIcon::Folder, "Ctrl+O");
+        selectFolder = CommandItem(folderCommand);
         ui::EndMenuRows();
         ImGui::EndPopup();
     }
@@ -940,21 +969,24 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         if (enabled && canConfigure && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, ImGuiInputFlags_RouteGlobal))
             action = Action::OpenSettings;
         const bool shortcutPressed = selectFolder || action == Action::OpenSettings;
-        if (BeginCommandMenu(strings_.Get("menu.file"), shortcutPressed))
+        const MenuCommand folder{strings_.Get("menu.selectFolder"), MenuIcon::Folder, "Ctrl+O"};
+        const MenuCommand exit{strings_.Get("menu.exit"), MenuIcon::Exit, "Alt+F4"};
+        const MenuCommand settings{strings_.Get("settings.title"), MenuIcon::Settings, "Ctrl+,"};
+        if (BeginCommandMenu(strings_.Get("menu.file"), shortcutPressed, {folder, exit}))
         {
-            selectFolder |= CommandItem(strings_.Get("menu.selectFolder"), MenuIcon::Folder, "Ctrl+O");
-            if (CommandItem(strings_.Get("menu.exit"), MenuIcon::Exit, "Alt+F4"))
+            selectFolder |= CommandItem(folder);
+            if (CommandItem(exit))
                 action = Action::Exit;
             EndCommandMenu();
         }
-        if (BeginCommandMenu(strings_.Get("menu.edit"), shortcutPressed))
+        if (BeginCommandMenu(strings_.Get("menu.edit"), shortcutPressed, {settings}))
         {
-            if (CommandItem(strings_.Get("settings.title"), MenuIcon::Settings, "Ctrl+,", canConfigure))
+            if (CommandItem(settings, canConfigure))
                 action = Action::OpenSettings;
             EndCommandMenu();
         }
         const float menuRight = ImGui::GetWindowWidth() - titleBar.ButtonsWidth();
-        if (DrawDriveSelector(drives, recordings, strings_, menuRight, shortcutPressed) || selectFolder)
+        if (DrawDriveSelector(drives, recordings, strings_, folder, menuRight, shortcutPressed) || selectFolder)
             folderSelection_ = SelectFolder(SDL_GetRenderWindow(renderer_));
         ImGui::EndDisabled();
         titleBar.EndMenuBar();
@@ -979,7 +1011,8 @@ MainWindow::Action MainWindow::Draw(RemovableDrives& drives, const RecordingList
         const float sidebarX = end.x - std::ceil(std::max(size.x * 0.22f, rowWidth));
         const float split = sidebarX - gap;
         const float statusHeight = std::round(1.6f * em);
-        const float panelBottom = end.y - statusHeight;
+        // The status bar starts at the window bottom minus its height, outside the content padding.
+        const float panelBottom = end.y + gap - statusHeight;
         const float chartY = panelBottom - std::round(std::max(8 * em, size.y * 0.16f));
         const ImVec2 playerEnd{split, chartY - gap};
         const float controlsY = playerEnd.y - std::round(3.8f * em);

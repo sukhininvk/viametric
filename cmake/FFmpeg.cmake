@@ -31,7 +31,12 @@ if(MSVC)
         "${GIT_EXECUTABLE}" -C "${ffmpeg_source}" -c core.autocrlf=false
         checkout-index --all --force "--prefix=<BINARY_DIR>/src/"
         COMMAND ${ffmpeg_env} "${FFMPEG_BASH}" src/configure
-        --prefix=../FFmpeg --toolchain=msvc)
+        --prefix=../FFmpeg --toolchain=msvc
+        --extra-cflags=-Gw --extra-ldsoflags=-OPT:REF,ICF)
+    # FFmpeg uses its own build system and doesn't inherit CMake's runtime setting.
+    if(VIAMETRIC_LIGHT)
+        list(APPEND ffmpeg_configure --extra-cflags=-MD --extra-cxxflags=-MD)
+    endif()
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
         list(APPEND ffmpeg_configure --arch=x86_64)
     else()
@@ -41,7 +46,10 @@ else()
     find_program(FFMPEG_MAKE NAMES gmake make REQUIRED)
     list(APPEND ffmpeg_configure "--cc=${CMAKE_C_COMPILER}" "--cxx=${CMAKE_CXX_COMPILER}")
     if(APPLE)
-        list(APPEND ffmpeg_configure --install-name-dir=@rpath)
+        list(APPEND ffmpeg_configure --install-name-dir=@rpath --extra-ldsoflags=-Wl,-dead_strip)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        list(APPEND ffmpeg_configure "--extra-cflags=-ffunction-sections -fdata-sections"
+            --extra-ldsoflags=-Wl,--gc-sections)
     endif()
 endif()
 
@@ -75,6 +83,7 @@ foreach(component IN LISTS ffmpeg_components)
 endforeach()
 
 # The player passes raw PCM packets to SDL_AudioStream for conversion and playback.
+# H.264 input is opaque. Keep RGBA output, SIMD and error recovery for damaged clips.
 ExternalProject_Add(ffmpeg_build
     SOURCE_DIR "${ffmpeg_source}"
     BINARY_DIR "${PROJECT_BINARY_DIR}/dependencies/FFmpeg-build"
@@ -84,7 +93,7 @@ ExternalProject_Add(ffmpeg_build
         --enable-shared --disable-static
         --disable-programs --disable-doc --disable-network --disable-debug
         --disable-avdevice --disable-avfilter --disable-swresample --disable-autodetect
-        --disable-iamf
+        --disable-iamf --disable-faan --disable-swscale-alpha --disable-unstable
         --disable-everything
         --enable-demuxer=mov
         --enable-decoder=h264

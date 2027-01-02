@@ -41,6 +41,8 @@ block()
     set(SDL_NOTIFICATION OFF)
     set(SDL_DISKAUDIO OFF)
     set(SDL_OFFSCREEN OFF)
+    set(SDL_DUMMYVIDEO OFF)
+    set(SDL_LEAN_AND_MEAN ON)
     if(WIN32)
         # Use Direct3D 11 with the software fallback.
         set(SDL_RENDER_D3D OFF)
@@ -49,6 +51,15 @@ block()
         set(SDL_OPENGLES OFF)
     endif()
     add_subdirectory(vendor/SDL EXCLUDE_FROM_ALL)
+    # Keep accelerated true-color blits, YUV playback and software rendering.
+    # Omit palette, RGB565 lookup tables and RLE specializations.
+    target_compile_definitions(SDL3-static PRIVATE SDL_HAVE_BLIT_A SDL_HAVE_BLIT_N
+        SDL_HAVE_BLIT_AUTO SDL_HAVE_YUV SDL_VIDEO_RENDER_SW)
+    if(MSVC AND CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+        # SDL explicitly compiles its memcpy/memset implementations with /GL-.
+        set_source_files_properties(vendor/SDL/src/stdlib/SDL_mslibc.c
+            TARGET_DIRECTORY SDL3-static PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    endif()
 endblock()
 
 add_library(imgui STATIC
@@ -59,7 +70,7 @@ add_library(imgui STATIC
     vendor/imgui/backends/imgui_impl_sdl3.cpp
     vendor/imgui/backends/imgui_impl_sdlrenderer3.cpp)
 add_library(ImGui::ImGui ALIAS imgui)
-target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEBUG_TOOLS)
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_FONT)
 target_include_directories(imgui PUBLIC vendor/imgui vendor/imgui/backends)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
