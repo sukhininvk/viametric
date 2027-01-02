@@ -129,7 +129,7 @@ const char* ErrorKey(SettingsError error)
     return "";
 }
 
-MainWindow::Action DrawDialog(const Localization& strings, const char* title, auto drawContent,
+MainWindow::Action DrawDialog(const Localization& strings, const char* title, bool framed, auto drawContent,
                               bool editable = false, const char* error = nullptr)
 {
     using Action = MainWindow::Action;
@@ -147,15 +147,20 @@ MainWindow::Action DrawDialog(const Localization& strings, const char* title, au
             ImGui::TextWrapped("%s", error);
             ImGui::PopStyleColor();
         }
-        const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + 2;
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::panel);
-        ImGui::PushStyleColor(ImGuiCol_Border, theme::panelBorder);
-        const bool visible = ImGui::BeginChild("##content", {0, -footer}, ImGuiChildFlags_Borders);
-        ImGui::PopStyleColor(2);
+        const float footer = ImGui::GetFrameHeightWithSpacing() + (framed ? ImGui::GetStyle().ItemSpacing.y + 2 : 0);
+        if (framed)
+        {
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::panel);
+            ImGui::PushStyleColor(ImGuiCol_Border, theme::panelBorder);
+        }
+        const bool visible = ImGui::BeginChild("##content", {0, -footer}, framed ? ImGuiChildFlags_Borders : 0);
+        if (framed)
+            ImGui::PopStyleColor(2);
         if (visible)
             drawContent();
         ImGui::EndChild();
-        ImGui::Separator();
+        if (framed)
+            ImGui::Separator();
         const float width = 7.5f * em;
         const float buttons = editable ? 2 * width + ImGui::GetStyle().ItemSpacing.x : width;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttons);
@@ -181,7 +186,7 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
 {
     const bool editable = error == SettingsError::None || error == SettingsError::Write;
     const char* message = error == SettingsError::None ? nullptr : strings_.Get(ErrorKey(error));
-    return DrawDialog(strings_, strings_.Get("settings.title"), [&] {
+    return DrawDialog(strings_, strings_.Get("settings.title"), true, [&] {
         if (editable)
             DrawTabs(strings_, settings, firmwareVersion);
     }, editable, message);
@@ -189,10 +194,11 @@ MainWindow::Action MainWindow::DrawSettingsDialog(RecorderSettings& settings, Se
 
 MainWindow::Action MainWindow::DrawAboutDialog()
 {
-    return DrawDialog(strings_, strings_.Get("about.title"), [&] {
+    return DrawDialog(strings_, strings_.Get("about.title"), false, [&] {
         ImGui::PushFont(nullptr, 1.4f * theme::fontSize);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accentText);
-        ImGui::SeparatorText(strings_.Get("app.title"));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(strings_.Get("app.title"));
         ImGui::PopStyleColor();
         ImGui::PopFont();
         ImGui::TextWrapped("%s", strings_.Get("about.description"));
