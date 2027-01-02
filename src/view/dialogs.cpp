@@ -148,10 +148,10 @@ MainWindow::Action DrawDialog(const Localization& strings, const char* title, bo
             ImGui::TextWrapped("%s", error);
             ImGui::PopStyleColor();
         }
-        // Match the About button's bottom inset to its right inset without moving the heading.
+        // Match the bottom and right button insets without changing the top padding.
         const float scale = ImGui::GetStyle().FontScaleDpi;
-        const float footer = ImGui::GetFrameHeightWithSpacing() + (framed ? ImGui::GetStyle().ItemSpacing.y + 2
-            : std::round(theme::dialogPadding.x * scale) - std::round(theme::dialogPadding.y * scale));
+        const float footer = ImGui::GetFrameHeightWithSpacing() +
+            std::round(theme::dialogPadding.x * scale) - std::round(theme::dialogPadding.y * scale);
         if (framed)
         {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::panel);
@@ -163,9 +163,7 @@ MainWindow::Action DrawDialog(const Localization& strings, const char* title, bo
         if (visible)
             drawContent();
         ImGui::EndChild();
-        if (framed)
-            ImGui::Separator();
-        const float width = 7.5f * em;
+        const float width = std::round(7.5f * em);
         const float buttons = editable ? 2 * width + ImGui::GetStyle().ItemSpacing.x : width;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttons);
         if (editable)
